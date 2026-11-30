@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this file. Take a look
 #### Navigator
 
 * New EPUB preferences for reflowable resources:
-    * `optimalLineLength`, `minimalLineLength` and `maximalLineLength` control the line length, from which the navigator chooses the number of columns and limits the width of the lines, [see the user guide](docs/Guides/Navigator/Preferences.md#line-length-and-margins).
+    * `optimalLineLength`, `minimalLineLength` and `maximalLineLength` set the number of characters per line, measured in the selected font. The navigator uses them to choose the number of columns and limit the width of the lines, [see the user guide](docs/Guides/Navigator/Preferences.md#line-length-and-margins).
     * `linkColor` and `visitedColor` change the color of the hyperlinks.
     * `blendImages`, `darkenImages`, `invertGaiji` and `invertImages` filter the images, [see the user guide](docs/Guides/Navigator/Preferences.md#image-filters).
     * `fontWidth` changes the width of the glyphs, with the fonts supporting it.
@@ -33,10 +33,11 @@ All notable changes to this project will be documented in this file. Take a look
     * Removed the `typeScale` preference.
     * `columnCount` is now an `Int?`, where `nil` means an automatic number of columns.
     * `pageMargins` is now a factor applied to the minimal margins on each side of the lines.
-* The EPUB navigator now adapts the number of columns and the length of the lines to the screen and font sizes:
+* The EPUB navigator now adapts the number of columns and the length of the lines to the screen size and the font:
     * The lines are limited to a maximal length by default. Set `maximalLineLength` to `.infinity` to let them take all the available width.
+    * When you request several columns with `columnCount`, fewer columns are displayed if the lines would be shorter than 40 characters. Set `minimalLineLength` to `0` to always display the requested number of columns.
     * In automatic mode (`columnCount = nil`), as many columns as the screen can hold are displayed, instead of at most two.
-    * The line lengths follow the font size, so a larger font displays fewer columns with about the same number of characters per line.
+    * The line lengths follow the font, its size, weight, width and letter spacing, so a larger font displays fewer columns with about the same number of characters per line.
     * On foldable devices, one column is displayed on each side of the hinge.
 * Removed the OpenDyslexic, AccessibleDfA and iA Writer Duospace fonts bundled with the toolkit, [see the migration guide](docs/Migration%20Guide.md#bundled-fonts).
 * SVG documents in the reading order of an EPUB are now rendered as fixed-layout pages, even in a reflowable publication.

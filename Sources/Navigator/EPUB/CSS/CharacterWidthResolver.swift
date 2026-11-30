@@ -49,6 +49,9 @@ import UIKit
 ///
 /// Iowan Old Style is also the last font tried after Times, then a constant
 /// width, but they are not reached with the fonts installed on iOS.
+///
+/// See `docs/adr/0002-line-lengths-measured-with-coretext.md` for the
+/// rationale and the known divergences from WebKit.
 final class CharacterWidthResolver: Sendable {
     /// Font size of the text at a 100% `fontSize` setting, in points. A CSS
     /// px is a point in the web views.
