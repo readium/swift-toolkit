@@ -19,14 +19,17 @@ import UIKit
 /// A family of the stack is measured either in the fonts installed on the
 /// device, or in the font files of a family declared by the app in
 /// `fontFamilyDeclarations`, read with CoreText without registering them.
-/// Like WebKit, the faces of a `CSSFontFamilyDeclaration` get the weight and
-/// style of their `@font-face` rules, whatever is written in the files, and
-/// each rule uses the first of its sources CoreText can read. As in CSS, an
-/// italic face is used only when the family has no upright face. A declared
-/// family whose files CoreText can't read is skipped like a family which is
-/// not installed. A declared family without local font files adds no
-/// `@font-face` rule which can be measured, so it is looked up in the
-/// installed fonts like any other family.
+/// The faces of a declared family come from every declaration with its name,
+/// compared case-insensitively like the CSS family names, in the order they
+/// are injected. Like WebKit, the faces of a `CSSFontFamilyDeclaration` get
+/// the weight and style of their `@font-face` rules, whatever is written in
+/// the files, and each rule uses the first of its sources CoreText can read.
+/// Among faces equally close to the requested font, the last one wins, like
+/// the last `@font-face` rule. As in CSS, an italic face is used only when
+/// the family has no upright face. A declared family whose files CoreText
+/// can't read is skipped like a family which is not installed. A declared
+/// family without local font files adds no `@font-face` rule which can be
+/// measured, so it is looked up in the installed fonts like any other family.
 ///
 /// The font files are read the first time a measurement needs them, once
 /// each. With a `CSSFontFamilyDeclaration`, only the files of the
@@ -117,9 +120,8 @@ final class CharacterWidthResolver: Sendable {
     private struct State {
         /// Widths of a `0`, in points.
         var zeroWidths: [Font: Double] = [:]
-        /// Faces of the font families, except the ones declared with a
-        /// `CSSFontFamilyDeclaration`, whose faces are matched on their
-        /// `@font-face` rules. A family which is not installed has no faces.
+        /// Faces of the installed families and system fonts. A family which
+        /// is not installed has no faces.
         var families: [FamilySource: [Face]] = [:]
         /// Fonts of the font files of the declared families.
         var fontFiles: [FileURL: FontFile] = [:]
@@ -215,39 +217,90 @@ final class CharacterWidthResolver: Sendable {
     /// Returns the face of the family `source` the closest to the requested
     /// CSS `weight` and `width`, or `nil` if the family has no faces.
     private func face(of source: FamilySource, weight: Double, width: Double) -> Face? {
-        // A downcast rather than a public protocol requirement exposing the
-        // `@font-face` rules.
-        if
-            case let .declared(name) = source,
-            let declaration = declaration(named: name)?.declaration as? CSSFontFamilyDeclaration
-        {
-            return face(of: declaration, weight: weight, width: width)
+        let faces: [Face]
+        switch source {
+        case let .declared(name):
+            return face(ofDeclaredFamily: name, weight: weight, width: width)
+        case let .installed(name):
+            faces = cachedFaces(of: source) { Self.faces(ofInstalledFamily: name) }
+        case let .system(design):
+            faces = cachedFaces(of: source) { Self.faces(ofSystemDesign: design) }
         }
-        return FontFaceAttributes.nearest(in: faces(of: source), weight: weight, width: width, attributes: \.attributes)
+        return FontFaceAttributes.nearest(in: faces, weight: weight, width: width, attributes: \.attributes)
     }
 
-    /// Returns the face of the `@font-face` rule of `declaration` the
-    /// closest to the requested CSS `weight` and `width`, like in WebKit.
+    /// Returns the face of the family declared by the app with the given
+    /// name the closest to the requested CSS `weight` and `width`, like in
+    /// WebKit.
     ///
-    /// The rules are matched on their descriptors, whatever is written in
-    /// the files, so only the sources of the matched rule are read. Its face
-    /// is the first font of its first source CoreText can read. When none can
-    /// be read, the rule is skipped and the remaining rules are matched
-    /// again.
-    private func face(of declaration: CSSFontFamilyDeclaration, weight: Double, width: Double) -> Face? {
+    /// The `@font-face` rules are matched on their descriptors, whatever is
+    /// written in the files, so only the sources of the matched rule are
+    /// read. When none can be read, the rule is skipped and the remaining
+    /// faces are matched again.
+    private func face(ofDeclaredFamily name: String, weight: Double, width: Double) -> Face? {
         // The faces equally close to the requested font go to the first one,
-        // while the last `@font-face` rule wins in CSS.
-        var fontFaces = Array(declaration.fontFaces.reversed())
-        while let index = FontFaceAttributes.nearest(in: Array(fontFaces.indices), weight: weight, width: width, attributes: { FontFaceAttributes(fontFace: fontFaces[$0]) }) {
-            let fontFace = fontFaces[index]
+        // while the last face wins, like the last `@font-face` rule in CSS.
+        var candidates = Array(declaredFaces(ofFamily: name).reversed())
+        while let index = FontFaceAttributes.nearest(in: Array(candidates.indices), weight: weight, width: width, attributes: { candidates[$0].attributes }) {
+            if let face = face(of: candidates[index]) {
+                return face
+            }
+            candidates.remove(at: index)
+        }
+        return nil
+    }
+
+    /// A face of a declared family, matched on its attributes before its
+    /// font is read.
+    private enum DeclaredFace {
+        /// A `@font-face` rule of a `CSSFontFamilyDeclaration`, whose sources
+        /// are read only when it is matched.
+        case fontFace(CSSFontFace)
+        /// A font of another declaration, read to get its attributes.
+        case face(Face)
+
+        var attributes: FontFaceAttributes {
+            switch self {
+            case let .fontFace(fontFace): FontFaceAttributes(fontFace: fontFace)
+            case let .face(face): face.attributes
+            }
+        }
+    }
+
+    /// Returns the faces of every declaration of the family with the given
+    /// name, in the order they are injected in the resources.
+    ///
+    /// The faces of a `CSSFontFamilyDeclaration` are its `@font-face` rules.
+    /// The faces of another declaration are the fonts of its files, whatever
+    /// their family name, with the attributes read from the files.
+    private func declaredFaces(ofFamily name: String) -> [DeclaredFace] {
+        declarations(named: name).flatMap { declaration -> [DeclaredFace] in
+            // A downcast rather than a public protocol requirement exposing
+            // the `@font-face` rules.
+            if let declaration = declaration.declaration as? CSSFontFamilyDeclaration {
+                return declaration.fontFaces.map { .fontFace($0) }
+            }
+            return declaration.fontFiles
+                .flatMap(fontDescriptors(in:))
+                .map { .face(Face(descriptor: $0)) }
+        }
+    }
+
+    /// Returns the font of a declared face, or `nil` when it can't be read.
+    /// The font of a `@font-face` rule is the first font of its first source
+    /// CoreText can read.
+    private func face(of declaredFace: DeclaredFace) -> Face? {
+        switch declaredFace {
+        case let .fontFace(fontFace):
             for file in fontFace.fontFiles {
                 if let descriptor = fontDescriptors(in: file).first {
                     return Face(descriptor: descriptor, fontFace: fontFace)
                 }
             }
-            fontFaces.remove(at: index)
+            return nil
+        case let .face(face):
+            return face
         }
-        return nil
     }
 
     // MARK: - Font families
@@ -259,7 +312,7 @@ final class CharacterWidthResolver: Sendable {
         /// The system font with the given design.
         case system(SystemDesign)
         /// A family declared by the app in `fontFamilyDeclarations`, by
-        /// name.
+        /// name with its ASCII letters lowercased.
         case declared(String)
     }
 
@@ -280,8 +333,8 @@ final class CharacterWidthResolver: Sendable {
     private func source(of family: String) -> FamilySource {
         // A declared family with font files hides an installed family with
         // the same name, as its `@font-face` rules do in WebKit.
-        if let declaration = declaration(named: family), !declaration.fontFiles.isEmpty {
-            return .declared(family)
+        if declarations(named: family).contains(where: { !$0.fontFiles.isEmpty }) {
+            return .declared(family.asciiLowercased)
         }
 
         // The CSS keywords are case-insensitive. The generic families are the
@@ -317,22 +370,13 @@ final class CharacterWidthResolver: Sendable {
     }
 
     /// Returns the faces of the family `source`, from the cache when
-    /// possible. The faces of a `CSSFontFamilyDeclaration` are matched with
-    /// `face(of:weight:width:)` instead.
-    private func faces(of source: FamilySource) -> [Face] {
+    /// possible, otherwise from `makeFaces`.
+    private func cachedFaces(of source: FamilySource, _ makeFaces: () -> [Face]) -> [Face] {
         if let cached = state.withLock({ $0.families[source] }) {
             return cached
         }
 
-        let faces: [Face] = switch source {
-        case let .installed(name):
-            Self.faces(ofInstalledFamily: name)
-        case let .system(design):
-            Self.faces(ofSystemDesign: design)
-        case let .declared(name):
-            faces(ofDeclaredFamily: name)
-        }
-
+        let faces = makeFaces()
         state.withLock { $0.families[source] = faces }
         return faces
     }
@@ -373,22 +417,12 @@ final class CharacterWidthResolver: Sendable {
         CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String
     }
 
-    /// Returns the faces of the font files of the family declared by the app
-    /// with the given name, when it is not a `CSSFontFamilyDeclaration`.
-    ///
-    /// The faces belong to the family whatever their family name in the
-    /// files. Every font of the files is a face, with the attributes read
-    /// from the file.
-    private func faces(ofDeclaredFamily name: String) -> [Face] {
-        (declaration(named: name)?.fontFiles ?? [])
-            .flatMap(fontDescriptors(in:))
-            .map { Face(descriptor: $0) }
-    }
-
-    /// Returns the first declaration of the family with the given name, like
-    /// `ReadiumCSS.resolveFontStack(of:declarations:)`.
-    private func declaration(named name: String) -> AnyHTMLFontFamilyDeclaration? {
-        fontFamilyDeclarations.first { $0.fontFamily.rawValue == name }
+    /// Returns the declarations of the family with the given name, in the
+    /// order they are injected in the resources. Like the CSS family names,
+    /// the names are compared ASCII case-insensitively.
+    private func declarations(named name: String) -> [AnyHTMLFontFamilyDeclaration] {
+        let name = name.asciiLowercased
+        return fontFamilyDeclarations.filter { $0.fontFamily.rawValue.asciiLowercased == name }
     }
 
     /// Returns the descriptors of the fonts in a font file, from the cache
@@ -724,5 +758,15 @@ struct FontFaceAttributes: Equatable, Sendable {
 private extension Double {
     var singleValueRange: ClosedRange<Double> {
         self ... self
+    }
+}
+
+private extension String {
+    /// The string with its ASCII letters lowercased, to compare CSS names,
+    /// which are ASCII case-insensitive.
+    var asciiLowercased: String {
+        String(String.UnicodeScalarView(unicodeScalars.map { scalar in
+            ("A" ... "Z").contains(scalar) ? Unicode.Scalar(scalar.value + 32)! : scalar
+        }))
     }
 }

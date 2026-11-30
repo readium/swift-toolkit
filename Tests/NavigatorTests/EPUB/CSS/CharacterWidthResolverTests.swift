@@ -164,13 +164,55 @@ struct CharacterWidthResolverTests {
             #expect(width("First", declarations: declarations) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
         }
 
-        @Test("is the first declaration with its name")
-        func firstDeclaration() {
-            let declarations = [
-                makeDeclaration(fontFace("LiterataFixture-Bold.ttf")),
+        @Test("is found whatever the case of its name", arguments: ["bookish", "BOOKISH"] as [FontFamily])
+        func caseInsensitive(fontFamily: FontFamily) {
+            #expect(width(fontFamily, declarations: [makeDeclaration(literataFaces)]) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
+        }
+
+        /// Several declarations of the family matched with a requested
+        /// weight.
+        struct Declarations: Sendable, CustomTestStringConvertible {
+            let name: String
+            let declarations: [AnyHTMLFontFamilyDeclaration]
+            var fontWeight: Double?
+            /// File of the expected face.
+            let file: String
+
+            var testDescription: String {
+                name
+            }
+        }
+
+        @Test("combines the faces of every declaration with its name, in order", arguments: [
+            Declarations(name: "the regular face of the first declaration", declarations: splitLiterata, file: "LiterataFixture-Regular.ttf"),
+            Declarations(name: "the bold face of the second declaration", declarations: splitLiterata, fontWeight: 1.75, file: "LiterataFixture-Bold.ttf"),
+            Declarations(name: "the names in any case", declarations: [
+                makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: .normal)),
+                makeDeclaration(fontFace("LiterataFixture-Bold.ttf", weight: .bold), fontFamily: "BOOKISH"),
+            ], fontWeight: 1.75, file: "LiterataFixture-Bold.ttf"),
+            Declarations(name: "a later declaration wins an equal match", declarations: [
                 makeDeclaration(fontFace("LiterataFixture-Regular.ttf")),
-            ]
-            #expect(width("Bookish", declarations: declarations) == zeroWidth(inFontFile: "LiterataFixture-Bold.ttf"))
+                makeDeclaration(fontFace("LiterataFixture-Bold.ttf")),
+            ], file: "LiterataFixture-Bold.ttf"),
+            Declarations(name: "an earlier declaration when the later one can't be read", declarations: [
+                makeDeclaration(fontFace("LiterataFixture-Regular.ttf")),
+                makeDeclaration(fontFace("Missing.ttf")),
+            ], file: "LiterataFixture-Regular.ttf"),
+            Declarations(name: "a declaration without font files", declarations: [
+                makeDeclaration(alternates: [.georgia]),
+                makeDeclaration(fontFace("LiterataFixture-Regular.ttf")),
+            ], file: "LiterataFixture-Regular.ttf"),
+            Declarations(name: "the bold face of another declaration", declarations: [
+                makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: .normal)),
+                filesDeclaration("LiterataFixture-Bold.ttf"),
+            ], fontWeight: 1.75, file: "LiterataFixture-Bold.ttf"),
+            Declarations(name: "a later rule wins an equal match with the face of another declaration", declarations: [
+                filesDeclaration("LiterataFixture-Regular.ttf"),
+                makeDeclaration(fontFace("LiterataFixture-Bold.ttf", weight: .normal)),
+            ], file: "LiterataFixture-Bold.ttf"),
+        ])
+        func declarations(_ example: Declarations) {
+            #expect(width("Bookish", fontWeight: example.fontWeight, declarations: example.declarations) == zeroWidth(inFontFile: example.file))
         }
 
         /// Faces of a `CSSFontFamilyDeclaration` matched with a requested
@@ -599,6 +641,12 @@ let literataFaces = [
     fontFace("LiterataFixture-Regular.ttf", weight: .normal),
     fontFace("LiterataFixture-Bold.ttf", weight: .bold),
     fontFace("LiterataFixture-Italic.ttf", weight: .normal, style: .italic),
+]
+
+/// Regular and bold faces of Literata Fixture, in two declarations.
+let splitLiterata = [
+    makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: .normal)),
+    makeDeclaration(fontFace("LiterataFixture-Bold.ttf", weight: .bold)),
 ]
 
 /// Returns a declaration with the given `@font-face` rules, of Bookish by

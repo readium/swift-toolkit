@@ -78,6 +78,9 @@ extension CharacterWidthResolverTests {
             Rendering(name: "ui-rounded", preferences: EPUBPreferences(fontFamily: "ui-rounded")),
             Rendering(name: "a declared family", declarations: [makeDeclaration(literataFaces)], preferences: EPUBPreferences(fontFamily: "Bookish")),
             Rendering(name: "the bold face of a declared family", declarations: [makeDeclaration(literataFaces)], preferences: EPUBPreferences(fontFamily: "Bookish", fontSize: 2.5, fontWeight: 1.75)),
+            Rendering(name: "a declared family in lowercase", declarations: [makeDeclaration(literataFaces)], preferences: EPUBPreferences(fontFamily: "bookish")),
+            // Not a synthetic bold of the regular face of the first declaration.
+            Rendering(name: "the bold face of a second declaration", declarations: splitLiterata, preferences: EPUBPreferences(fontFamily: "Bookish", fontWeight: 1.75)),
             Rendering(name: "a declared family with only an italic face", declarations: [makeDeclaration(fontFace("LiterataFixture-Italic.ttf", style: .italic))], preferences: EPUBPreferences(fontFamily: "Bookish")),
             Rendering(name: "a declared face emboldened at 600", declarations: [makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: .normal))], preferences: EPUBPreferences(fontFamily: "Bookish", fontSize: 0.75, fontWeight: 1.5)),
             Rendering(name: "a declared face not emboldened at 500", declarations: [makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: .normal))], preferences: EPUBPreferences(fontFamily: "Bookish", fontWeight: 1.25)),
