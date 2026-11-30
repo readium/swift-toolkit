@@ -96,11 +96,13 @@ struct CharacterWidthResolverTests {
             #expect(width("system-ui", fontWeight: example.fontWeight, fontWidth: example.fontWidth) == width("system-ui"))
         }
 
-        @Test("is the constant width of Iowan Old Style with an invalid font size", arguments: [0, -1, .nan, .infinity])
+        @Test("is the constant width of Iowan Old Style with an invalid font size, with or without zoom", arguments: [0, -1, .nan, .infinity])
         func invalidFontSize(fontSize: Double) {
-            let measured = width(.iowanOldStyle, fontSize: fontSize)
             let expected = 578 / 65 * fontSize
-            #expect(measured == expected || (measured.isNaN && expected.isNaN))
+            for bodyZoom in [1, 0.5] {
+                let measured = width(.iowanOldStyle, fontSize: fontSize, bodyZoom: bodyZoom)
+                #expect(measured == expected || (measured.isNaN && expected.isNaN))
+            }
         }
     }
 
@@ -124,10 +126,10 @@ struct CharacterWidthResolverTests {
             }
         }
 
-        @Test("resolves the generic families to the default fonts of WebKit on iOS, and the names in any case", arguments: [
+        @Test("resolves the generic families to the fonts rendered by WebKit on iOS (Papyrus for fantasy, whose font is unknown), and the names in any case", arguments: [
             Family(family: .serif, resolvedAs: "Times New Roman"),
             Family(family: .sansSerif, resolvedAs: "Helvetica"),
-            Family(family: .monospace, resolvedAs: "Courier"),
+            Family(family: .monospace, resolvedAs: "Menlo"),
             Family(family: .cursive, resolvedAs: "Snell Roundhand"),
             Family(family: .fantasy, resolvedAs: "Papyrus"),
             Family(family: "-apple-system", resolvedAs: "system-ui"),
@@ -306,7 +308,7 @@ struct CharacterWidthResolverTests {
         @Test("follows the axes of a variable font, within the weights of its @font-face rule", arguments: [
             VariableFont(name: "a weight in the range of the rule", declaration: openSans(weight: .variable(300 ... 800)), fontWeight: 2, wght: 800),
             VariableFont(name: "a weight out of the range of the rule", declaration: openSans(weight: .variable(300 ... 600)), fontWeight: 2, wght: 600),
-            VariableFont(name: "a standard weight", declaration: openSans(weight: .standard(.normal)), fontWeight: 2, wght: 400),
+            VariableFont(name: "a standard weight", declaration: openSans(weight: .standard(.normal)), fontWeight: 1.25, wght: 400),
             VariableFont(name: "a rule without weight", declaration: openSans(weight: nil), fontWeight: 2, wght: 800),
             VariableFont(name: "a width", declaration: openSans(weight: nil), fontWidth: 0.75, wdth: 75),
             VariableFont(name: "another declaration", declaration: FilesDeclaration(fontFamily: "Bookish", fontFiles: [fontFixtures.url(for: "OpenSansFixture-Variable.ttf")]).eraseToAnyHTMLFontFamilyDeclaration(), fontWeight: 2, fontWidth: 0.75, wght: 800, wdth: 75),
@@ -370,6 +372,39 @@ struct CharacterWidthResolverTests {
         #expect(width(example.family, fontWeight: 1.75) == width(example.measuredIn, fontWeight: 1.75))
     }
 
+    /// A face measured at a weight of 600 or more.
+    struct SyntheticBold: Sendable, CustomTestStringConvertible {
+        let name: String
+        var family: FontFamily = "Bookish"
+        var declaration: AnyHTMLFontFamilyDeclaration?
+        var fontWeight: Double = 1.75
+        /// Width of the `0` glyph of the face, at 16pt, without synthetic
+        /// bold.
+        let glyphWidth: Double
+        let isEmboldened: Bool
+
+        var testDescription: String {
+            name
+        }
+    }
+
+    @Test("a face lighter than 600 is emboldened by 1/36em at a weight of 600 or more, like in WebKit", arguments: [
+        SyntheticBold(name: "a declared face at 600", declaration: literata(weight: .normal), fontWeight: 1.5, glyphWidth: zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"), isEmboldened: true),
+        SyntheticBold(name: "a declared face at 500", declaration: literata(weight: .normal), fontWeight: 1.25, glyphWidth: zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"), isEmboldened: false),
+        SyntheticBold(name: "a declared bold face", declaration: literata(weight: .bold), glyphWidth: zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"), isEmboldened: false),
+        SyntheticBold(name: "a variable font limited below 600", declaration: openSans(weight: .variable(300 ... 500)), glyphWidth: zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 500), isEmboldened: true),
+        SyntheticBold(name: "a variable font limited to 600", declaration: openSans(weight: .variable(300 ... 600)), glyphWidth: zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 600), isEmboldened: false),
+        SyntheticBold(name: "a static font without font-weight", declaration: makeDeclaration(fontFace("LiterataFixture-Regular.ttf")), glyphWidth: zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"), isEmboldened: true),
+        SyntheticBold(name: "a variable font reaching 600 without font-weight", declaration: openSans(weight: nil), glyphWidth: zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 700), isEmboldened: false),
+        SyntheticBold(name: "an installed family without bold face", family: "Papyrus", glyphWidth: zeroWidth(inFace: "Papyrus"), isEmboldened: true),
+        SyntheticBold(name: "an installed bold face", family: .georgia, glyphWidth: zeroWidth(inFace: "Georgia-Bold"), isEmboldened: false),
+    ])
+    func syntheticBold(_ example: SyntheticBold) {
+        let resolver = CharacterWidthResolver(fontFamilyDeclarations: example.declaration.map { [$0] } ?? [])
+        let measured = width(example.family, fontWeight: example.fontWeight, resolver: resolver)
+        #expect(abs(measured - (example.glyphWidth + (example.isEmboldened ? 16 / 36 : 0))) < 0.000001)
+    }
+
     @Suite("With the CJK stylesheets, a character") struct CJK {
         @Test("is 1em wide, whatever the font", arguments: [nil, "Avenir Next Condensed", "Unknown", "Bookish"] as [FontFamily?])
         func oneEm(fontFamily: FontFamily?) {
@@ -403,6 +438,34 @@ struct CharacterWidthResolverTests {
         let glyph = width(.iowanOldStyle, fontSize: 1.5, isCJK: example.isCJK)
         let measured = width(.iowanOldStyle, fontSize: 1.5, letterSpacing: example.letterSpacing, bodyZoom: example.bodyZoom, isCJK: example.isCJK)
         #expect(abs(measured - (glyph + example.spacing)) < 0.000001)
+    }
+
+    /// A small font size, scaled by the zoom on body or not.
+    struct MinimumSize: Sendable, CustomTestStringConvertible {
+        let name: String
+        let fontSize: Double
+        let bodyZoom: Double
+        var letterSpacing: Double?
+        var isCJK = false
+        /// Font size the glyph is measured at, as a factor of 16pt.
+        let measuredSizeFactor: Double
+
+        var testDescription: String {
+            name
+        }
+    }
+
+    @Test("with a zoom on body, the glyph is not smaller than 9pt, like in WebKit", arguments: [
+        MinimumSize(name: "zoomed below 9pt", fontSize: 0.25, bodyZoom: 0.25, measuredSizeFactor: 9 / 16),
+        MinimumSize(name: "zoomed above 9pt", fontSize: 0.75, bodyZoom: 0.75, measuredSizeFactor: 0.75),
+        MinimumSize(name: "without zoom", fontSize: 0.25, bodyZoom: 1, measuredSizeFactor: 0.25),
+        MinimumSize(name: "with letter spacing", fontSize: 0.25, bodyZoom: 0.25, letterSpacing: 0.1, measuredSizeFactor: 9 / 16),
+        MinimumSize(name: "CJK", fontSize: 0.25, bodyZoom: 0.25, isCJK: true, measuredSizeFactor: 9 / 16),
+    ])
+    func minimumSize(_ example: MinimumSize) {
+        let measured = width(.iowanOldStyle, fontSize: example.fontSize, letterSpacing: example.letterSpacing, bodyZoom: example.bodyZoom, isCJK: example.isCJK)
+        let spacing = (example.letterSpacing ?? 0) * 16 * example.bodyZoom
+        #expect(abs(measured - (width(.iowanOldStyle, fontSize: example.measuredSizeFactor, isCJK: example.isCJK) + spacing)) < 0.000001)
     }
 
     @Test("a resolver measuring several fonts returns the width of each one")
@@ -500,24 +563,10 @@ private struct FilesDeclaration: HTMLFontFamilyDeclaration {
     }
 }
 
-/// Returns a `@font-face` rule for a font file of the fixtures.
-private func fontFace(_ file: String, weight: CSSStandardFontWeight? = nil, style: CSSFontStyle? = nil) -> CSSFontFace {
-    CSSFontFace(file: fontFixtures.url(for: file), style: style, weight: weight.map { .standard($0) })
-}
-
-/// Regular, bold and italic faces of Literata Fixture.
-private let literataFaces = [
-    fontFace("LiterataFixture-Regular.ttf", weight: .normal),
-    fontFace("LiterataFixture-Bold.ttf", weight: .bold),
-    fontFace("LiterataFixture-Italic.ttf", weight: .normal, style: .italic),
-]
-
-/// Returns a declaration of the variable font Open Sans Fixture with the
-/// given `font-weight` descriptor.
-private func openSans(weight: CSSFontWeight?) -> AnyHTMLFontFamilyDeclaration {
-    CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: [
-        CSSFontFace(file: fontFixtures.url(for: "OpenSansFixture-Variable.ttf"), weight: weight),
-    ]).eraseToAnyHTMLFontFamilyDeclaration()
+/// Returns a declaration of Literata Fixture with only its regular file,
+/// whose `@font-face` rule has the given weight.
+private func literata(weight: CSSStandardFontWeight) -> AnyHTMLFontFamilyDeclaration {
+    makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: weight))
 }
 
 /// Returns the attributes of a static face.
@@ -544,6 +593,34 @@ private func zeroWidth(in font: UIFont) -> Double {
 
 /// Font files of the fixtures.
 let fontFixtures = Fixtures(path: "Fonts")
+
+/// Returns a `@font-face` rule for a font file of the fixtures.
+func fontFace(_ file: String, weight: CSSStandardFontWeight? = nil, style: CSSFontStyle? = nil) -> CSSFontFace {
+    CSSFontFace(file: fontFixtures.url(for: file), style: style, weight: weight.map { .standard($0) })
+}
+
+/// Regular, bold and italic faces of Literata Fixture.
+let literataFaces = [
+    fontFace("LiterataFixture-Regular.ttf", weight: .normal),
+    fontFace("LiterataFixture-Bold.ttf", weight: .bold),
+    fontFace("LiterataFixture-Italic.ttf", weight: .normal, style: .italic),
+]
+
+/// Returns a declaration of Bookish with the given `@font-face` rules.
+func makeDeclaration(_ fontFaces: CSSFontFace...) -> AnyHTMLFontFamilyDeclaration {
+    makeDeclaration(fontFaces)
+}
+
+/// Returns a declaration of Bookish with the given `@font-face` rules.
+func makeDeclaration(_ fontFaces: [CSSFontFace]) -> AnyHTMLFontFamilyDeclaration {
+    CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: fontFaces).eraseToAnyHTMLFontFamilyDeclaration()
+}
+
+/// Returns a declaration of Bookish in the variable font Open Sans Fixture,
+/// with the given `font-weight` descriptor.
+func openSans(weight: CSSFontWeight?) -> AnyHTMLFontFamilyDeclaration {
+    makeDeclaration(CSSFontFace(file: fontFixtures.url(for: "OpenSansFixture-Variable.ttf"), weight: weight))
+}
 
 /// Returns the width of a `0` at 16pt in the first font of a font file of
 /// the fixtures, with the given variation axes.

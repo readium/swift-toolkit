@@ -29,6 +29,11 @@ import UIKit
 /// installed fonts like any other family. The files of a declared family are
 /// read the first time a measurement needs them, once each.
 ///
+/// Like WebKit, a face lighter than 600 used for a weight of 600 or more is
+/// emboldened, which widens each glyph by 1/36em (synthetic bold). With a
+/// `zoom` on `body` (iPad), the glyphs are measured at 9pt at least, as WebKit
+/// doesn't zoom out the text below its minimum logical font size.
+///
 /// The fallbacks follow the font WebKit renders in each case:
 ///
 /// - With a `fontFamily` setting whose stack has no family which can be
@@ -53,6 +58,10 @@ final class CharacterWidthResolver: Sendable {
     /// at the 16pt base font size. Used only when no font can be measured,
     /// which doesn't happen with the fonts installed on iOS.
     private static let iowanCharacterWidth: Double = 578 / 65 / baseFontSize
+
+    /// Smallest font size WebKit renders with a `zoom`, in points (its
+    /// minimum logical font size).
+    private static let minimumZoomedFontSize: Double = 9
 
     /// Font of the text, from the settings.
     struct Font: Hashable, Sendable {
@@ -82,6 +91,13 @@ final class CharacterWidthResolver: Sendable {
             width = fontWidth.takeIf { !$0.isNaN }.map { $0 * 100 } ?? 100
             size = CharacterWidthResolver.baseFontSize * fontSize
         }
+
+        fileprivate init(family: FontFamily?, weight: Double, width: Double, size: Double) {
+            self.family = family
+            self.weight = weight
+            self.width = width
+            self.size = size
+        }
     }
 
     private let fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration]
@@ -108,9 +124,18 @@ final class CharacterWidthResolver: Sendable {
     ///   - letterSpacing: Letter spacing in rem, or `nil` when it doesn't
     ///     apply.
     ///   - bodyZoom: `zoom` applied by Readium CSS on `body`, see
-    ///     `ReadiumCSS.bodyZoom(fontSize:userInterfaceIdiom:)`.
+    ///     `ReadiumCSS.bodyZoom(fontSize:userInterfaceIdiom:)`. With a zoom,
+    ///     the glyphs are measured at 9pt at least, the minimum logical font
+    ///     size of WebKit.
     ///   - isCJK: Whether the text is laid out with the CJK stylesheets.
     func characterWidth(in font: Font, letterSpacing: Double?, bodyZoom: Double, isCJK: Bool) -> Double {
+        var font = font
+        // WebKit doesn't scale the text below its minimum logical font size
+        // with the `zoom` on `body`, while the lengths are scaled.
+        if bodyZoom != 1, font.size > 0, font.size < Self.minimumZoomedFontSize {
+            font = Font(family: font.family, weight: font.weight, width: font.width, size: Self.minimumZoomedFontSize)
+        }
+
         let glyphWidth = isCJK
             // A full-width ideograph is 1em wide (the CSS `ic` unit).
             ? font.size
@@ -210,7 +235,7 @@ final class CharacterWidthResolver: Sendable {
         }
 
         // The CSS keywords are case-insensitive. The generic families are the
-        // default fonts of WebKit on iOS.
+        // fonts WebKit renders on iOS, except `fantasy`.
         let family = family.lowercased()
         switch family {
         case "serif":
@@ -218,10 +243,15 @@ final class CharacterWidthResolver: Sendable {
         case "sans-serif":
             return .installed("helvetica")
         case "monospace":
-            return .installed("courier")
+            // Not Courier: rendered by WebKit at 16px, a `0` is 9.6328pt
+            // wide, as in Menlo, while it is 9.6016pt in Courier.
+            return .installed("menlo")
         case "cursive":
             return .installed("snell roundhand")
         case "fantasy":
+            // WebKit doesn't render `fantasy` in Papyrus on iOS, nor in any
+            // installed font found to match its widths, so its font is
+            // unknown. Papyrus is a stand-in.
             return .installed("papyrus")
         case "system-ui", "-apple-system", "ui-sans-serif":
             return .system(.default)
@@ -391,12 +421,23 @@ private struct Face: @unchecked Sendable {
     /// `font-weight` descriptor of a `@font-face` rule.
     private let weightLimits: ClosedRange<Double>?
 
+    /// Whether the traits of the font are bold: its bold symbolic trait, or
+    /// its weight trait.
+    private let hasBoldTraits: Bool
+
+    /// Lightest CSS `font-weight` WebKit considers bold.
+    private static let boldWeight: Double = 600
+
+    /// Width added to each glyph by WebKit when it emboldens a face, in ems.
+    private static let syntheticBoldOffset: Double = 1 / 36
+
     /// A face with the attributes read from the font.
     init(descriptor: CTFontDescriptor) {
         self.descriptor = descriptor
         axes = Self.variationAxes(of: descriptor)
         attributes = FontFaceAttributes(descriptor: descriptor, axes: axes ?? [:])
         weightLimits = nil
+        hasBoldTraits = Self.hasBoldTraits(descriptor)
     }
 
     /// A face with the attributes of a `@font-face` rule.
@@ -407,6 +448,15 @@ private struct Face: @unchecked Sendable {
         // Like WebKit, the requested weight is limited to the `font-weight`
         // descriptor when there is one, otherwise only to the axis.
         weightLimits = fontFace.weight != nil ? attributes.weight : nil
+        hasBoldTraits = Self.hasBoldTraits(descriptor)
+    }
+
+    private static func hasBoldTraits(_ descriptor: CTFontDescriptor) -> Bool {
+        let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [String: Any] ?? [:]
+        let symbolicTraits = (traits[kCTFontSymbolicTrait as String] as? NSNumber)?.uint32Value ?? 0
+        let weightTrait = (traits[kCTFontWeightTrait as String] as? NSNumber)?.doubleValue ?? 0
+        return symbolicTraits & CTFontSymbolicTraits.traitBold.rawValue != 0
+            || FontFaceAttributes.cssWeight(ofTrait: weightTrait) >= boldWeight
     }
 
     private static func variationAxes(of descriptor: CTFontDescriptor) -> [Int: ClosedRange<Double>]? {
@@ -416,8 +466,28 @@ private struct Face: @unchecked Sendable {
 
     /// Returns the width of a `0` in this face at `size`, with its `wght` and
     /// `wdth` variation axes, if any, set to the requested CSS `weight` and
-    /// `width`. The optical size follows the font size.
+    /// `width`. The optical size follows the font size. The synthetic bold of
+    /// WebKit is included.
     func zeroWidth(weight: Double, width: Double, size: Double) -> Double? {
+        guard let glyph = zeroGlyph(weight: weight, width: width, size: size) else {
+            return nil
+        }
+
+        // Like WebKit, a face is bold when the `font-weight` descriptor of
+        // its `@font-face` rule reaches the bold weight. Without descriptor,
+        // when the font does, with its traits or its `wght` axis.
+        let isBold = if let weightLimits {
+            weightLimits.upperBound >= Self.boldWeight
+        } else {
+            hasBoldTraits || (glyph.weightAxis?.upperBound ?? 0) >= Self.boldWeight
+        }
+        let isEmboldened = weight >= Self.boldWeight && !isBold
+        return isEmboldened ? glyph.advance + size * Self.syntheticBoldOffset : glyph.advance
+    }
+
+    /// Returns the advance of the `0` glyph, see `zeroWidth(weight:width:size:)`,
+    /// and the range of the `wght` axis of the font, if any.
+    private func zeroGlyph(weight: Double, width: Double, size: Double) -> (advance: Double, weightAxis: ClosedRange<Double>?)? {
         var font: CTFont?
         let axes: [Int: ClosedRange<Double>]
         if let descriptorAxes = self.axes {
@@ -452,7 +522,7 @@ private struct Face: @unchecked Sendable {
         }
         var advance = CGSize.zero
         CTFontGetAdvancesForGlyphs(measuredFont, .horizontal, &glyph, &advance, 1)
-        return advance.width
+        return (advance: advance.width, weightAxis: axes[FontFaceAttributes.weightAxis])
     }
 }
 
@@ -601,7 +671,7 @@ struct FontFaceAttributes: Equatable, Sendable {
 
     /// Returns the CSS `font-weight` of a CoreText weight trait, interpolated
     /// between the weights of the system fonts.
-    private static func cssWeight(ofTrait trait: Double) -> Double {
+    fileprivate static func cssWeight(ofTrait trait: Double) -> Double {
         let trait = trait.clamped(to: -1 ... 1)
         guard let upper = weightTraits.firstIndex(where: { trait <= $0.trait }), upper > 0 else {
             return weightTraits[0].weight
