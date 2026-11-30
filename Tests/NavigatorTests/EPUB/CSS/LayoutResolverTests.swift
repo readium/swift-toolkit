@@ -12,7 +12,7 @@ import UIKit
 
 /// Width of a `0` in Iowan Old Style at 16pt, close to the width of a
 /// character measured by the navigator at a 100% font size: 65 of them
-/// measure 578pt.
+/// measure 578pt, so 8.8923pt each.
 private let iowanWidth = 578.0 / 65
 
 /// Checks the number of columns of `layout`, and its line length with a
@@ -825,6 +825,9 @@ struct LayoutResolverTests {
             // The single column of 600 - 2 × 120 = 360pt is limited by the
             // maximal line length 40 × 8.89 × 0.4 = 142.28.
             ExtremeLayout(name: "the maximal line length of the requested columns is kept when reducing them", columnCount: 3, minimalLineLength: 40, maximalLineLength: 40, pageMargins: 4, characterWidth: iowanWidth * 0.4, width: 600, expected: .init(colCount: 1, lineLength: 40 * iowanWidth * 0.4)),
+            ExtremeLayout(name: "an infinite character width keeps the requested columns without minimal line length", columnCount: 2, pageMargins: 1, characterWidth: .infinity, width: 1000, expected: .init(colCount: 2, lineLength: 440)),
+            ExtremeLayout(name: "an infinite character width leaves one column with a minimal line length", columnCount: 2, minimalLineLength: 40, pageMargins: 1, characterWidth: .infinity, width: 1000, expected: .init(colCount: 1, lineLength: 940)),
+            ExtremeLayout(name: "an infinite character width doesn't limit the scrolled lines", scroll: true, maximalLineLength: 80, pageMargins: 1, characterWidth: .infinity, width: 1000, expected: .init(colCount: 1, lineLength: 940)),
         ])
         func extremeLayout(_ test: ExtremeLayout) {
             let layout = resolver.layout(
@@ -867,7 +870,9 @@ struct LayoutResolverTests {
             // have the same room with vertical text.
             for verticalText in [false, true] {
                 for pageMargins in [0.0, 4.0] {
-                    for characterWidth in [iowanWidth * 0.1, iowanWidth * 5] {
+                    // An infinite width comes from an infinite letter spacing
+                    // or font size.
+                    for characterWidth in [iowanWidth * 0.1, iowanWidth * 5, .infinity] {
                         for lineLength in [nil, 30.0, 130.0] {
                             for inset in [0.0, 300.0] {
                                 let layout = resolver.layout(

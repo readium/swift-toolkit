@@ -24,12 +24,14 @@ happen during the first layout that needs it, so there is no preload.
 
 ## Consequences
 
-The resolver must track the behaviour of WebKit and Readium CSS. A few cases
+The resolver must track the behaviour of WebKit and Readium CSS. As WebKit
+can change between iOS versions, it follows the latest one. A few cases
 diverge: `system-ui` with a `fontWidth` is slightly narrower, and `fantasy`,
 whose font in WebKit is unknown, is measured in Papyrus. The publisher's fonts
-can't be measured, so a reference font is used instead, and so are the
-declared fonts without local files, such as remote fonts. The type
-documentation of `CharacterWidthResolver` details the rules.
+can't be measured, so a reference font is used instead. The declared fonts
+without local files, such as remote fonts, are looked up in the installed
+fonts like any other family. The type documentation of
+`CharacterWidthResolver` details the rules.
 
 The executable specification is an opt-in suite rendering the character in a
 real navigator and comparing it with the resolver

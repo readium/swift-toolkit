@@ -93,9 +93,9 @@ import UIKit
     /// laid out like 100%.
     @Test("the layout follows the font size", arguments: [
         ResolvedLayout(name: "0%", preferences: EPUBPreferences(fontSize: 0), colCount: 2, lineLength: 623),
-        ResolvedLayout(name: "80%", preferences: EPUBPreferences(fontSize: 0.8), colCount: 2, lineLength: 80 * iowanWidth * 0.8),
+        ResolvedLayout(name: "80%", preferences: EPUBPreferences(fontSize: 0.8), colCount: 2, lineLength: 80 * measuredIowanWidth * 0.8),
         ResolvedLayout(name: "100%", preferences: EPUBPreferences(fontSize: 1.0), colCount: 2, lineLength: 623),
-        ResolvedLayout(name: "120%", preferences: EPUBPreferences(fontSize: 1.2), colCount: 1, lineLength: 80 * iowanWidth * 1.2),
+        ResolvedLayout(name: "120%", preferences: EPUBPreferences(fontSize: 1.2), colCount: 1, lineLength: 80 * measuredIowanWidth * 1.2),
     ])
     func layoutFollowsFontSize(_ example: ResolvedLayout) throws {
         try example.expectLayout(in: CGSize(width: 1366, height: 1024))
@@ -104,9 +104,10 @@ import UIKit
     /// Two columns requested on an iPad Air 11-inch in portrait, with
     /// 350pt lines.
     @Test("the line lengths are counted in characters, and 0 and .infinity remove the limits", arguments: [
-        // Below the default minimum of 40 characters (355.94pt), one column
-        // limited by the default maximum of 80 characters.
-        ResolvedLayout(name: "the default limits", preferences: EPUBPreferences(columnCount: 2), colCount: 1, lineLength: 80 * iowanWidth),
+        // Below the default minimum of 40 characters (40 × measuredIowanWidth
+        // = 355.94pt), one column limited by the default maximum of 80
+        // characters.
+        ResolvedLayout(name: "the default limits", preferences: EPUBPreferences(columnCount: 2), colCount: 1, lineLength: 80 * measuredIowanWidth),
         ResolvedLayout(name: "a lower minimum", preferences: EPUBPreferences(columnCount: 2, minimalLineLength: 39), colCount: 2, lineLength: 350),
         ResolvedLayout(name: "no minimum", preferences: EPUBPreferences(columnCount: 2, minimalLineLength: 0), colCount: 2, lineLength: 350),
         ResolvedLayout(name: "no maximum", preferences: EPUBPreferences(columnCount: 2, maximalLineLength: .infinity), colCount: 1, lineLength: 760),
@@ -119,15 +120,17 @@ import UIKit
     /// a 150% font size, in a view larger than them. The letter spacing is a
     /// rem length, scaled by the `zoom` on `body` on iPad but not on iPhone.
     @Test("the width of a character is measured in the font, counts the letter spacing, and is 1em with a CJK layout", arguments: [
-        ResolvedLayout(name: "the publisher's fonts", preferences: scrolled(), lineLength: 40 * iowanWidth * 1.5),
+        ResolvedLayout(name: "the publisher's fonts", preferences: scrolled(), lineLength: 40 * measuredIowanWidth * 1.5),
         ResolvedLayout(name: "a condensed font", preferences: scrolled(fontFamily: "Avenir Next Condensed"), lineLength: 40 * measuredWidth("Avenir Next Condensed") * 1.5),
         ResolvedLayout(name: "a bold weight", preferences: scrolled(fontWeight: 1.75), lineLength: 40 * measuredWidth(nil, fontWeight: 1.75) * 1.5),
-        ResolvedLayout(name: "a font declared by the app", preferences: scrolled(fontFamily: "Bookish"), fontFamilyDeclarations: [bookish], lineLength: 40 * zeroWidth(inFontFile: "LiterataFixture-Regular.ttf") * 1.5),
+        ResolvedLayout(name: "a font declared by the app", preferences: scrolled(fontFamily: "Bookish"), fontFamilyDeclarations: [bookish], lineLength: 40 * measuredWidth("Bookish", declarations: [bookish]) * 1.5),
         ResolvedLayout(name: "a condensed width", preferences: scrolled(fontFamily: .helveticaNeue, fontWidth: 0.8), lineLength: 40 * measuredWidth(.helveticaNeue, fontWidth: 0.8) * 1.5),
-        ResolvedLayout(name: "letter spacing on iPad", preferences: scrolled(letterSpacing: 0.1), lineLength: 40 * (iowanWidth * 1.5 + 0.1 * 16 * 1.5)),
-        ResolvedLayout(name: "letter spacing on iPhone", preferences: scrolled(letterSpacing: 0.1), userInterfaceIdiom: .phone, lineLength: 40 * (iowanWidth * 1.5 + 0.1 * 16)),
+        ResolvedLayout(name: "letter spacing on iPad", preferences: scrolled(letterSpacing: 0.1), lineLength: 40 * (measuredIowanWidth * 1.5 + 0.1 * 16 * 1.5)),
+        ResolvedLayout(name: "letter spacing on iPhone", preferences: scrolled(letterSpacing: 0.1), userInterfaceIdiom: .phone, lineLength: 40 * (measuredIowanWidth * 1.5 + 0.1 * 16)),
+        // A Mac Catalyst app gets the `zoom` on `body` too.
+        ResolvedLayout(name: "letter spacing on Mac", preferences: scrolled(letterSpacing: 0.1), userInterfaceIdiom: .mac, lineLength: 40 * (measuredIowanWidth * 1.5 + 0.1 * 16 * 1.5)),
         // The setting doesn't apply with an RTL layout.
-        ResolvedLayout(name: "letter spacing with an RTL layout", preferences: scrolled(language: "ar", letterSpacing: 0.1, readingProgression: .rtl), lineLength: 40 * iowanWidth * 1.5),
+        ResolvedLayout(name: "letter spacing with an RTL layout", preferences: scrolled(language: "ar", letterSpacing: 0.1, readingProgression: .rtl), lineLength: 40 * measuredIowanWidth * 1.5),
         ResolvedLayout(name: "CJK", preferences: scrolled(language: "ja"), lineLength: 40 * 16 * 1.5),
         ResolvedLayout(name: "vertical CJK with letter spacing", preferences: scrolled(language: "ja", letterSpacing: 0.1, verticalText: true), lineLength: 40 * (16 * 1.5 + 0.1 * 16 * 1.5)),
     ])
@@ -216,14 +219,21 @@ import UIKit
 
 private let initialInsets = UIEdgeInsets(top: 62, left: 62, bottom: 62, right: 62)
 
-/// Width of a `0` in Iowan Old Style at 16pt, the width of a character in
-/// the publisher's fonts at a 100% font size.
-private let iowanWidth = measuredWidth(nil)
+/// Width of a `0` in Iowan Old Style at 16pt as measured by the resolver,
+/// the width of a character in the publisher's fonts at a 100% font size.
+/// Slightly wider than the `iowanWidth` of the `LayoutResolver` tests (578 /
+/// 65pt), which doesn't depend on the installed fonts.
+private let measuredIowanWidth = measuredWidth(nil)
 
 /// Width of a character in `fontFamily` at a 100% font size, without letter
-/// spacing.
-private func measuredWidth(_ fontFamily: FontFamily?, fontWeight: Double? = nil, fontWidth: Double? = nil) -> Double {
-    CharacterWidthResolver().characterWidth(
+/// spacing, with the given font family declarations.
+private func measuredWidth(
+    _ fontFamily: FontFamily?,
+    fontWeight: Double? = nil,
+    fontWidth: Double? = nil,
+    declarations: [AnyHTMLFontFamilyDeclaration] = []
+) -> Double {
+    CharacterWidthResolver(fontFamilyDeclarations: declarations).characterWidth(
         in: CharacterWidthResolver.Font(family: fontFamily, fontWeight: fontWeight, fontWidth: fontWidth, fontSize: 1),
         letterSpacing: nil,
         bodyZoom: 1,
@@ -232,10 +242,7 @@ private func measuredWidth(_ fontFamily: FontFamily?, fontWeight: Double? = nil,
 }
 
 /// A font family declared by the app, in the Literata Fixture font.
-private let bookish = CSSFontFamilyDeclaration(
-    fontFamily: "Bookish",
-    fontFaces: [CSSFontFace(file: fontFixtures.url(for: "LiterataFixture-Regular.ttf"))]
-).eraseToAnyHTMLFontFamilyDeclaration()
+private let bookish = makeDeclaration(fontFace("LiterataFixture-Regular.ttf"))
 
 /// Scrolled preferences at a 150% font size, with a maximal line length of
 /// 40 characters.

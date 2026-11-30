@@ -22,16 +22,6 @@ struct CharacterWidthResolverTests {
             #expect(width(.iowanOldStyle, fontSize: 1.5) == width(.iowanOldStyle) * 1.5)
         }
 
-        @Test("is narrower in a condensed font")
-        func condensedFont() {
-            #expect(width("Avenir Next Condensed") < width("Avenir Next"))
-        }
-
-        @Test("is wider with a bolder weight")
-        func bolderWeight() {
-            #expect(width(.iowanOldStyle, fontWeight: 1.75) > width(.iowanOldStyle))
-        }
-
         /// A face of an installed family, measured directly with CoreText.
         struct MatchedFace: Sendable, CustomTestStringConvertible {
             let name: String
@@ -63,10 +53,12 @@ struct CharacterWidthResolverTests {
             #expect(width("system-ui", fontWeight: 1.75) == zeroWidth(in: UIFont.systemFont(ofSize: 16, weight: .bold)))
         }
 
-        @Test("follows the width axis of a variable font")
-        func widthAxis() {
-            #expect(width("system-ui", fontWidth: 0.75) < width("system-ui"))
-            #expect(width("system-ui", fontWidth: 1.25) > width("system-ui"))
+        @Test("follows the width axis of a variable font", arguments: [0.75, 1.25])
+        func widthAxis(fontWidth: Double) throws {
+            let expected = zeroWidth(inSystemFontWithWdth: fontWidth * 100)
+            // Otherwise the default width alone would pass the test.
+            try #require(expected != width("system-ui"))
+            #expect(width("system-ui", fontWidth: fontWidth) == expected)
         }
 
         @Test("follows the optical size of a variable font")
@@ -77,23 +69,9 @@ struct CharacterWidthResolverTests {
             #expect(width("system-ui", fontSize: 2) == systemFontAt32)
         }
 
-        /// An invalid weight or width, ignored.
-        struct InvalidValue: Sendable, CustomTestStringConvertible {
-            let name: String
-            var fontWeight: Double?
-            var fontWidth: Double?
-
-            var testDescription: String {
-                name
-            }
-        }
-
-        @Test("ignores an invalid weight or width", arguments: [
-            InvalidValue(name: "NaN weight", fontWeight: .nan),
-            InvalidValue(name: "NaN width", fontWidth: .nan),
-        ])
-        func invalidValue(_ example: InvalidValue) {
-            #expect(width("system-ui", fontWeight: example.fontWeight, fontWidth: example.fontWidth) == width("system-ui"))
+        @Test("ignores a NaN weight or width", arguments: [(.nan, nil), (nil, .nan)] as [(Double?, Double?)])
+        func invalidValue(fontWeight: Double?, fontWidth: Double?) {
+            #expect(width("system-ui", fontWeight: fontWeight, fontWidth: fontWidth) == width("system-ui"))
         }
 
         @Test("is the constant width of Iowan Old Style with an invalid font size, with or without zoom", arguments: [0, -1, .nan, .infinity])
@@ -109,11 +87,8 @@ struct CharacterWidthResolverTests {
     @Suite("The font stack") struct FontStack {
         @Test("resolves to its first installed family, with the alternates of the declarations")
         func firstInstalledFamily() {
-            let resolver = CharacterWidthResolver(fontFamilyDeclarations: [
-                CSSFontFamilyDeclaration(fontFamily: "Literata", alternates: ["Unknown", .palatino, .iowanOldStyle])
-                    .eraseToAnyHTMLFontFamilyDeclaration(),
-            ])
-            #expect(width("Literata", resolver: resolver) == width(.palatino))
+            let declaration = makeDeclaration(fontFamily: "Literata", alternates: ["Unknown", .palatino, .iowanOldStyle])
+            #expect(width("Literata", declarations: [declaration]) == width(.palatino))
         }
 
         /// A family of the stack, resolved like another one.
@@ -170,23 +145,32 @@ struct CharacterWidthResolverTests {
         func installedFamily() throws {
             try #require(zeroWidth(inFontFile: "LiterataFixture-Regular.ttf") != width(.georgia))
 
-            let resolver = makeResolver(CSSFontFamilyDeclaration(fontFamily: .georgia, fontFaces: [fontFace("LiterataFixture-Regular.ttf")]))
-            #expect(width(.georgia, resolver: resolver) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
+            let declaration = makeDeclaration(fontFace("LiterataFixture-Regular.ttf"), fontFamily: .georgia)
+            #expect(width(.georgia, declarations: [declaration]) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
         }
 
         @Test("without font files is looked up in the installed fonts")
         func withoutFontFiles() {
-            let resolver = makeResolver(CSSFontFamilyDeclaration(fontFamily: .georgia, alternates: [.palatino]))
-            #expect(width(.georgia, resolver: resolver) == width(.georgia))
+            let declaration = makeDeclaration(fontFamily: .georgia, alternates: [.palatino])
+            #expect(width(.georgia, declarations: [declaration]) == width(.georgia))
         }
 
         @Test("is measured when it is an alternate of another declaration")
         func alternate() {
-            let resolver = makeResolver(
-                CSSFontFamilyDeclaration(fontFamily: "First", alternates: ["Bookish"]),
-                CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: literataFaces)
-            )
-            #expect(width("First", resolver: resolver) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
+            let declarations = [
+                makeDeclaration(fontFamily: "First", alternates: ["Bookish"]),
+                makeDeclaration(literataFaces),
+            ]
+            #expect(width("First", declarations: declarations) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
+        }
+
+        @Test("is the first declaration with its name")
+        func firstDeclaration() {
+            let declarations = [
+                makeDeclaration(fontFace("LiterataFixture-Bold.ttf")),
+                makeDeclaration(fontFace("LiterataFixture-Regular.ttf")),
+            ]
+            #expect(width("Bookish", declarations: declarations) == zeroWidth(inFontFile: "LiterataFixture-Bold.ttf"))
         }
 
         /// Faces of a `CSSFontFamilyDeclaration` matched with a requested
@@ -197,8 +181,6 @@ struct CharacterWidthResolverTests {
             var fontWeight: Double?
             /// File of the expected face.
             let file: String
-            /// Expected value of the `wght` axis of a variable font.
-            var wght: Double?
 
             var testDescription: String {
                 name
@@ -208,16 +190,6 @@ struct CharacterWidthResolverTests {
         @Test("matches the weight and style of the @font-face rules, whatever the files", arguments: [
             CSSFace(name: "the normal weight", file: "LiterataFixture-Regular.ttf"),
             CSSFace(name: "700", fontWeight: 1.75, file: "LiterataFixture-Bold.ttf"),
-            CSSFace(name: "600 prefers the heavier weights", fontWeight: 1.5, file: "LiterataFixture-Bold.ttf"),
-            CSSFace(name: "450 prefers the lighter weights to the ones above 500", fontWeight: 1.125, file: "LiterataFixture-Regular.ttf"),
-            CSSFace(name: "a weight range covering the requested weight", fontFaces: [
-                fontFace("LiterataFixture-Regular.ttf", weight: .normal),
-                CSSFontFace(file: fontFixtures.url(for: "OpenSansFixture-Variable.ttf"), weight: .variable(500 ... 800)),
-            ], fontWeight: 1.75, file: "OpenSansFixture-Variable.ttf", wght: 700),
-            CSSFace(name: "the italic faces are excluded", fontFaces: [
-                fontFace("LiterataFixture-Italic.ttf", style: .italic),
-                fontFace("LiterataFixture-Bold.ttf", weight: .bold),
-            ], file: "LiterataFixture-Bold.ttf"),
             CSSFace(name: "the weight of the rule over the file", fontFaces: [
                 fontFace("LiterataFixture-Regular.ttf", weight: .bold),
                 fontFace("LiterataFixture-Bold.ttf", weight: .normal),
@@ -239,22 +211,25 @@ struct CharacterWidthResolverTests {
                     .addingSource(file: fontFixtures.url(for: "LiterataFixture-Regular.ttf"))
                     .addingSource(file: fontFixtures.url(for: "LiterataFixture-Bold.ttf")),
             ], file: "LiterataFixture-Regular.ttf"),
+            // At 400, the rule of 300 is closer than the one of 700.
+            CSSFace(name: "the next closest rule when no source of the closest one can be read", fontFaces: [
+                fontFace("LiterataFixture-Regular.ttf", weight: .light),
+                fontFace("LiterataFixture-Bold.ttf", weight: .bold),
+                fontFace("Missing.ttf", weight: .normal)
+                    .addingSource(file: fontFixtures.url(for: "NotAFont.ttf")),
+            ], file: "LiterataFixture-Regular.ttf"),
         ])
         func cssFace(_ example: CSSFace) {
-            let resolver = makeResolver(CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: example.fontFaces))
-            #expect(width("Bookish", fontWeight: example.fontWeight, resolver: resolver) == zeroWidth(inFontFile: example.file, wght: example.wght))
+            #expect(width("Bookish", fontWeight: example.fontWeight, declarations: [makeDeclaration(example.fontFaces)]) == zeroWidth(inFontFile: example.file))
         }
 
         @Test("keeps the @font-face rules of a declaration type-erased twice")
         func typeErasedTwice() {
-            let declaration = CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: [
+            let declaration = makeDeclaration(
                 fontFace("LiterataFixture-Regular.ttf", weight: .bold),
-                fontFace("LiterataFixture-Bold.ttf", weight: .normal),
-            ])
-            let resolver = CharacterWidthResolver(fontFamilyDeclarations: [
-                declaration.eraseToAnyHTMLFontFamilyDeclaration().eraseToAnyHTMLFontFamilyDeclaration(),
-            ])
-            #expect(width("Bookish", fontWeight: 1.75, resolver: resolver) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
+                fontFace("LiterataFixture-Bold.ttf", weight: .normal)
+            ).eraseToAnyHTMLFontFamilyDeclaration()
+            #expect(width("Bookish", fontWeight: 1.75, declarations: [declaration]) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
         }
 
         /// Faces of another declaration matched with a requested weight.
@@ -274,17 +249,14 @@ struct CharacterWidthResolverTests {
             FileFace(name: "700", fontWeight: 1.75, file: "LiterataFixture-Bold.ttf"),
         ])
         func fileFace(_ example: FileFace) {
-            let resolver = makeResolver(FilesDeclaration(fontFamily: "Bookish", fontFiles: [
-                fontFixtures.url(for: "LiterataFixture-Italic.ttf"),
-                fontFixtures.url(for: "LiterataFixture-Bold.ttf"),
-                fontFixtures.url(for: "LiterataFixture-Regular.ttf"),
-            ]))
-            #expect(width("Bookish", fontWeight: example.fontWeight, resolver: resolver) == zeroWidth(inFontFile: example.file))
+            let declaration = filesDeclaration("LiterataFixture-Italic.ttf", "LiterataFixture-Bold.ttf", "LiterataFixture-Regular.ttf")
+            #expect(width("Bookish", fontWeight: example.fontWeight, declarations: [declaration]) == zeroWidth(inFontFile: example.file))
         }
 
         @Test("the variable font fixture has a weight and a width axis")
         func variableFontAxes() {
             let defaultWidth = zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf")
+            #expect(zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 300) != defaultWidth)
             #expect(zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 800) != defaultWidth)
             #expect(zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wdth: 75) != defaultWidth)
         }
@@ -308,28 +280,27 @@ struct CharacterWidthResolverTests {
         @Test("follows the axes of a variable font, within the weights of its @font-face rule", arguments: [
             VariableFont(name: "a weight in the range of the rule", declaration: openSans(weight: .variable(300 ... 800)), fontWeight: 2, wght: 800),
             VariableFont(name: "a weight out of the range of the rule", declaration: openSans(weight: .variable(300 ... 600)), fontWeight: 2, wght: 600),
-            VariableFont(name: "a standard weight", declaration: openSans(weight: .standard(.normal)), fontWeight: 1.25, wght: 400),
+            // The `0` of Open Sans Fixture is as wide from 400 to 700.
+            VariableFont(name: "a standard weight", declaration: openSans(weight: .standard(.normal)), fontWeight: 0.75, wght: 400),
             VariableFont(name: "a rule without weight", declaration: openSans(weight: nil), fontWeight: 2, wght: 800),
             VariableFont(name: "a width", declaration: openSans(weight: nil), fontWidth: 0.75, wdth: 75),
-            VariableFont(name: "another declaration", declaration: FilesDeclaration(fontFamily: "Bookish", fontFiles: [fontFixtures.url(for: "OpenSansFixture-Variable.ttf")]).eraseToAnyHTMLFontFamilyDeclaration(), fontWeight: 2, fontWidth: 0.75, wght: 800, wdth: 75),
+            VariableFont(name: "another declaration", declaration: filesDeclaration("OpenSansFixture-Variable.ttf"), fontWeight: 2, fontWidth: 0.75, wght: 800, wdth: 75),
         ])
         func variableFont(_ example: VariableFont) {
-            let resolver = CharacterWidthResolver(fontFamilyDeclarations: [example.declaration])
-            let measured = width("Bookish", fontWeight: example.fontWeight, fontWidth: example.fontWidth, resolver: resolver)
+            let measured = width("Bookish", fontWeight: example.fontWeight, fontWidth: example.fontWidth, declarations: [example.declaration])
             #expect(measured == zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: example.wght, wdth: example.wdth))
         }
 
         @Test("is measured in WOFF and WOFF2 files", arguments: ["woff", "woff2"])
         func woff(format: String) {
-            let resolver = makeResolver(CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: [fontFace("LiterataFixture-Regular.\(format)")]))
-            #expect(width("Bookish", resolver: resolver) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
+            let declaration = makeDeclaration(fontFace("LiterataFixture-Regular.\(format)"))
+            #expect(width("Bookish", declarations: [declaration]) == zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"))
         }
 
         /// A declaration whose files can't be read.
         struct Unreadable: Sendable, CustomTestStringConvertible {
             let name: String
-            let file: String
-            var alternates: [FontFamily] = [.palatino]
+            let declaration: AnyHTMLFontFamilyDeclaration
             /// Family the font is measured in.
             var measuredIn: FontFamily = .palatino
 
@@ -339,13 +310,13 @@ struct CharacterWidthResolverTests {
         }
 
         @Test("falls back on its alternates, then Times, when its files can't be read", arguments: [
-            Unreadable(name: "a missing file", file: "Missing.ttf"),
-            Unreadable(name: "a file which is not a font", file: "NotAFont.ttf"),
-            Unreadable(name: "no alternates", file: "Missing.ttf", alternates: [], measuredIn: "Times New Roman"),
+            Unreadable(name: "a missing file", declaration: makeDeclaration(fontFace("Missing.ttf"), alternates: [.palatino])),
+            Unreadable(name: "a file which is not a font", declaration: makeDeclaration(fontFace("NotAFont.ttf"), alternates: [.palatino])),
+            Unreadable(name: "no alternates", declaration: makeDeclaration(fontFace("Missing.ttf")), measuredIn: "Times New Roman"),
+            Unreadable(name: "another declaration", declaration: filesDeclaration("Missing.ttf", "NotAFont.ttf", alternates: [.palatino])),
         ])
         func unreadable(_ example: Unreadable) {
-            let resolver = makeResolver(CSSFontFamilyDeclaration(fontFamily: "Bookish", alternates: example.alternates, fontFaces: [fontFace(example.file)]))
-            #expect(width("Bookish", resolver: resolver) == width(example.measuredIn))
+            #expect(width("Bookish", declarations: [example.declaration]) == width(example.measuredIn))
         }
     }
 
@@ -395,21 +366,21 @@ struct CharacterWidthResolverTests {
         SyntheticBold(name: "a variable font limited below 600", declaration: openSans(weight: .variable(300 ... 500)), glyphWidth: zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 500), isEmboldened: true),
         SyntheticBold(name: "a variable font limited to 600", declaration: openSans(weight: .variable(300 ... 600)), glyphWidth: zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 600), isEmboldened: false),
         SyntheticBold(name: "a static font without font-weight", declaration: makeDeclaration(fontFace("LiterataFixture-Regular.ttf")), glyphWidth: zeroWidth(inFontFile: "LiterataFixture-Regular.ttf"), isEmboldened: true),
+        SyntheticBold(name: "a static bold font without font-weight", declaration: makeDeclaration(fontFace("LiterataFixture-Bold.ttf")), glyphWidth: zeroWidth(inFontFile: "LiterataFixture-Bold.ttf"), isEmboldened: true),
         SyntheticBold(name: "a variable font reaching 600 without font-weight", declaration: openSans(weight: nil), glyphWidth: zeroWidth(inFontFile: "OpenSansFixture-Variable.ttf", wght: 700), isEmboldened: false),
+        SyntheticBold(name: "a static bold font with another declaration", declaration: filesDeclaration("LiterataFixture-Bold.ttf"), glyphWidth: zeroWidth(inFontFile: "LiterataFixture-Bold.ttf"), isEmboldened: false),
         SyntheticBold(name: "an installed family without bold face", family: "Papyrus", glyphWidth: zeroWidth(inFace: "Papyrus"), isEmboldened: true),
         SyntheticBold(name: "an installed bold face", family: .georgia, glyphWidth: zeroWidth(inFace: "Georgia-Bold"), isEmboldened: false),
     ])
     func syntheticBold(_ example: SyntheticBold) {
-        let resolver = CharacterWidthResolver(fontFamilyDeclarations: example.declaration.map { [$0] } ?? [])
-        let measured = width(example.family, fontWeight: example.fontWeight, resolver: resolver)
+        let measured = width(example.family, fontWeight: example.fontWeight, declarations: example.declaration.map { [$0] } ?? [])
         #expect(abs(measured - (example.glyphWidth + (example.isEmboldened ? 16 / 36 : 0))) < 0.000001)
     }
 
     @Suite("With the CJK stylesheets, a character") struct CJK {
         @Test("is 1em wide, whatever the font", arguments: [nil, "Avenir Next Condensed", "Unknown", "Bookish"] as [FontFamily?])
         func oneEm(fontFamily: FontFamily?) {
-            let resolver = makeResolver(CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: literataFaces))
-            #expect(width(fontFamily, fontWeight: 2, fontWidth: 2, fontSize: 1.5, isCJK: true, resolver: resolver) == 24)
+            #expect(width(fontFamily, fontWeight: 2, fontWidth: 2, fontSize: 1.5, isCJK: true, declarations: [makeDeclaration(literataFaces)]) == 24)
         }
     }
 
@@ -432,12 +403,14 @@ struct CharacterWidthResolverTests {
         LetterSpacing(name: "with a zoom", letterSpacing: 0.1, bodyZoom: 1.5, spacing: 0.1 * 16 * 1.5),
         LetterSpacing(name: "negative", letterSpacing: -0.1, bodyZoom: 1.5, spacing: -0.1 * 16 * 1.5),
         LetterSpacing(name: "NaN", letterSpacing: .nan, spacing: 0),
+        LetterSpacing(name: "infinite", letterSpacing: .infinity, spacing: .infinity),
         LetterSpacing(name: "CJK", letterSpacing: 0.1, bodyZoom: 1.5, isCJK: true, spacing: 0.1 * 16 * 1.5),
     ])
     func letterSpacing(_ example: LetterSpacing) {
         let glyph = width(.iowanOldStyle, fontSize: 1.5, isCJK: example.isCJK)
         let measured = width(.iowanOldStyle, fontSize: 1.5, letterSpacing: example.letterSpacing, bodyZoom: example.bodyZoom, isCJK: example.isCJK)
-        #expect(abs(measured - (glyph + example.spacing)) < 0.000001)
+        let expected = glyph + example.spacing
+        #expect(measured == expected || abs(measured - expected) < 0.000001)
     }
 
     /// A small font size, scaled by the zoom on body or not.
@@ -457,6 +430,7 @@ struct CharacterWidthResolverTests {
 
     @Test("with a zoom on body, the glyph is not smaller than 9pt, like in WebKit", arguments: [
         MinimumSize(name: "zoomed below 9pt", fontSize: 0.25, bodyZoom: 0.25, measuredSizeFactor: 9 / 16),
+        MinimumSize(name: "zoomed to 9pt", fontSize: 0.5625, bodyZoom: 0.5625, measuredSizeFactor: 0.5625),
         MinimumSize(name: "zoomed above 9pt", fontSize: 0.75, bodyZoom: 0.75, measuredSizeFactor: 0.75),
         MinimumSize(name: "without zoom", fontSize: 0.25, bodyZoom: 1, measuredSizeFactor: 0.25),
         MinimumSize(name: "with letter spacing", fontSize: 0.25, bodyZoom: 0.25, letterSpacing: 0.1, measuredSizeFactor: 9 / 16),
@@ -470,7 +444,7 @@ struct CharacterWidthResolverTests {
 
     @Test("a resolver measuring several fonts returns the width of each one")
     func cache() {
-        let declaration = CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: literataFaces)
+        let declarations = [makeDeclaration(literataFaces)]
         let fonts: [(family: FontFamily?, fontWeight: Double?, fontWidth: Double?, fontSize: Double)] = [
             (.iowanOldStyle, nil, nil, 1),
             (nil, nil, nil, 1),
@@ -481,11 +455,16 @@ struct CharacterWidthResolverTests {
             ("Bookish", nil, nil, 1),
             ("Bookish", 1.75, nil, 1),
         ]
-        let shared = makeResolver(declaration)
+        let shared = CharacterWidthResolver(fontFamilyDeclarations: declarations)
         for _ in 0 ..< 2 {
             for font in fonts {
-                let alone = width(font.family, fontWeight: font.fontWeight, fontWidth: font.fontWidth, fontSize: font.fontSize, resolver: makeResolver(declaration))
-                #expect(width(font.family, fontWeight: font.fontWeight, fontWidth: font.fontWidth, fontSize: font.fontSize, resolver: shared) == alone)
+                let measured = shared.characterWidth(
+                    in: CharacterWidthResolver.Font(family: font.family, fontWeight: font.fontWeight, fontWidth: font.fontWidth, fontSize: font.fontSize),
+                    letterSpacing: nil,
+                    bodyZoom: 1,
+                    isCJK: false
+                )
+                #expect(measured == width(font.family, fontWeight: font.fontWeight, fontWidth: font.fontWidth, fontSize: font.fontSize, declarations: declarations))
             }
         }
     }
@@ -507,11 +486,16 @@ struct CharacterWidthResolverTests {
     @Test("the face is matched with the CSS font matching algorithm", arguments: [
         Matching(name: "a condensed width prefers the narrower faces", faces: [face(width: 100), face(width: 87.5)], width: 95, expected: 1),
         Matching(name: "an expanded width prefers the wider faces", faces: [face(width: 100), face(width: 112.5)], width: 105, expected: 1),
+        Matching(name: "100% prefers the narrower faces", faces: [face(width: 87.5), face(width: 112.5)], width: 100, expected: 0),
         Matching(name: "the width is matched before the weight", faces: [face(400, width: 100), face(700, width: 75)], width: 75, expected: 1),
         Matching(name: "400 prefers the heavier weights up to 500", faces: [face(300), face(500)], weight: 400, expected: 1),
         Matching(name: "450 prefers the lighter weights to the ones above 500", faces: [face(350), face(520)], weight: 450, expected: 0),
+        Matching(name: "450 prefers the closest weight above 500 without a lighter one", faces: [face(600), face(700)], weight: 450, expected: 0),
+        Matching(name: "500 prefers the lighter weights to the ones above 500", faces: [face(400), face(600)], weight: 500, expected: 0),
         Matching(name: "300 prefers the lighter weights", faces: [face(250), face(320)], weight: 300, expected: 0),
+        Matching(name: "300 prefers the closest heavier weight without a lighter one", faces: [face(500), face(700)], weight: 300, expected: 0),
         Matching(name: "600 prefers the heavier weights", faces: [face(550), face(700)], weight: 600, expected: 1),
+        Matching(name: "700 prefers the closest lighter weight without a heavier one", faces: [face(300), face(400)], weight: 700, expected: 1),
         Matching(name: "the italic faces are excluded", faces: [face(400, italic: true), face(700)], expected: 1),
         Matching(name: "an italic face is used without an upright one", faces: [face(700, italic: true), face(400, italic: true)], expected: 1),
         Matching(name: "a weight axis covers its range", faces: [face(600), face(100 ... 900)], weight: 650, expected: 1),
@@ -527,7 +511,8 @@ struct CharacterWidthResolverTests {
 // MARK: - Helpers
 
 /// Returns the width of a character for `fontFamily`, at a 100% font size by
-/// default.
+/// default, measured by a new resolver with the given font family
+/// declarations.
 private func width(
     _ fontFamily: FontFamily?,
     fontWeight: Double? = nil,
@@ -536,9 +521,9 @@ private func width(
     letterSpacing: Double? = nil,
     bodyZoom: Double = 1,
     isCJK: Bool = false,
-    resolver: CharacterWidthResolver = CharacterWidthResolver()
+    declarations: [AnyHTMLFontFamilyDeclaration] = []
 ) -> Double {
-    resolver.characterWidth(
+    CharacterWidthResolver(fontFamilyDeclarations: declarations).characterWidth(
         in: CharacterWidthResolver.Font(family: fontFamily, fontWeight: fontWeight, fontWidth: fontWidth, fontSize: fontSize),
         letterSpacing: letterSpacing,
         bodyZoom: bodyZoom,
@@ -546,21 +531,21 @@ private func width(
     )
 }
 
-/// Returns a resolver with the given font family declarations.
-private func makeResolver(_ declarations: any HTMLFontFamilyDeclaration...) -> CharacterWidthResolver {
-    CharacterWidthResolver(fontFamilyDeclarations: declarations.map { AnyHTMLFontFamilyDeclaration($0) })
-}
-
-/// A declaration which is not a `CSSFontFamilyDeclaration`, whose faces get
-/// the weight and style written in their files.
+/// A declaration of Bookish which is not a `CSSFontFamilyDeclaration`, whose
+/// faces get the weight and style written in their files.
 private struct FilesDeclaration: HTMLFontFamilyDeclaration {
-    let fontFamily: FontFamily
-    let alternates: [FontFamily] = []
+    let fontFamily: FontFamily = "Bookish"
+    let alternates: [FontFamily]
     let fontFiles: [FileURL]
 
     func inject(in html: String, servedFiles: [FileURL: any AbsoluteURL]) throws -> String {
         html
     }
+}
+
+/// Returns a `FilesDeclaration` of the given font files of the fixtures.
+private func filesDeclaration(_ files: String..., alternates: [FontFamily] = []) -> AnyHTMLFontFamilyDeclaration {
+    FilesDeclaration(alternates: alternates, fontFiles: files.map { fontFixtures.url(for: $0) }).eraseToAnyHTMLFontFamilyDeclaration()
 }
 
 /// Returns a declaration of Literata Fixture with only its regular file,
@@ -591,6 +576,16 @@ private func zeroWidth(in font: UIFont) -> Double {
     zeroWidth(in: font as CTFont)
 }
 
+/// Returns the width of a `0` at 16pt in the system font, with the given
+/// value of its `wdth` axis.
+private func zeroWidth(inSystemFontWithWdth wdth: Double) -> Double {
+    let descriptor = CTFontDescriptorCreateCopyWithAttributes(
+        UIFont.systemFont(ofSize: 16).fontDescriptor as CTFontDescriptor,
+        [kCTFontVariationAttribute: [NSNumber(value: FontFaceAttributes.widthAxis): NSNumber(value: wdth)]] as CFDictionary
+    )
+    return zeroWidth(in: CTFontCreateWithFontDescriptor(descriptor, 16, nil))
+}
+
 /// Font files of the fixtures.
 let fontFixtures = Fixtures(path: "Fonts")
 
@@ -606,14 +601,16 @@ let literataFaces = [
     fontFace("LiterataFixture-Italic.ttf", weight: .normal, style: .italic),
 ]
 
-/// Returns a declaration of Bookish with the given `@font-face` rules.
-func makeDeclaration(_ fontFaces: CSSFontFace...) -> AnyHTMLFontFamilyDeclaration {
-    makeDeclaration(fontFaces)
+/// Returns a declaration with the given `@font-face` rules, of Bookish by
+/// default.
+func makeDeclaration(_ fontFaces: CSSFontFace..., fontFamily: FontFamily = "Bookish", alternates: [FontFamily] = []) -> AnyHTMLFontFamilyDeclaration {
+    makeDeclaration(fontFaces, fontFamily: fontFamily, alternates: alternates)
 }
 
-/// Returns a declaration of Bookish with the given `@font-face` rules.
-func makeDeclaration(_ fontFaces: [CSSFontFace]) -> AnyHTMLFontFamilyDeclaration {
-    CSSFontFamilyDeclaration(fontFamily: "Bookish", fontFaces: fontFaces).eraseToAnyHTMLFontFamilyDeclaration()
+/// Returns a declaration with the given `@font-face` rules, of Bookish by
+/// default.
+func makeDeclaration(_ fontFaces: [CSSFontFace], fontFamily: FontFamily = "Bookish", alternates: [FontFamily] = []) -> AnyHTMLFontFamilyDeclaration {
+    CSSFontFamilyDeclaration(fontFamily: fontFamily, alternates: alternates, fontFaces: fontFaces).eraseToAnyHTMLFontFamilyDeclaration()
 }
 
 /// Returns a declaration of Bookish in the variable font Open Sans Fixture,
@@ -625,6 +622,8 @@ func openSans(weight: CSSFontWeight?) -> AnyHTMLFontFamilyDeclaration {
 /// Returns the width of a `0` at 16pt in the first font of a font file of
 /// the fixtures, with the given variation axes.
 func zeroWidth(inFontFile file: String, wght: Double? = nil, wdth: Double? = nil) -> Double {
+    // `try!`, as it is evaluated in the arguments of `@Test`, which can't
+    // throw.
     let data = try! Data(contentsOf: fontFixtures.url(for: file).url)
     var descriptor = CTFontManagerCreateFontDescriptorFromData(data as CFData)!
     var variations: [NSNumber: NSNumber] = [:]

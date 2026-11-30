@@ -26,13 +26,21 @@ import UIKit
 /// family whose files CoreText can't read is skipped like a family which is
 /// not installed. A declared family without local font files adds no
 /// `@font-face` rule which can be measured, so it is looked up in the
-/// installed fonts like any other family. The files of a declared family are
-/// read the first time a measurement needs them, once each.
+/// installed fonts like any other family.
+///
+/// The font files are read the first time a measurement needs them, once
+/// each. With a `CSSFontFamilyDeclaration`, only the files of the
+/// `@font-face` rule matching the requested font are read, as the rules are
+/// matched on their descriptors. With other declarations, every file is read
+/// to match the attributes written in it.
 ///
 /// Like WebKit, a face lighter than 600 used for a weight of 600 or more is
-/// emboldened, which widens each glyph by 1/36em (synthetic bold). With a
-/// `zoom` on `body` (iPad), the glyphs are measured at 9pt at least, as WebKit
-/// doesn't zoom out the text below its minimum logical font size.
+/// emboldened, which widens each glyph by 1/36em (synthetic bold). A face of
+/// a `@font-face` rule is as heavy as its `font-weight` descriptor. Without
+/// one, only the `wght` axis of a variable font makes it bold, not the traits
+/// of a static bold font. With a `zoom` on `body` (iPad), the glyphs are
+/// measured at 9pt at least, as WebKit doesn't zoom out the text below its
+/// minimum logical font size.
 ///
 /// The fallbacks follow the font WebKit renders in each case:
 ///
@@ -109,8 +117,9 @@ final class CharacterWidthResolver: Sendable {
     private struct State {
         /// Widths of a `0`, in points.
         var zeroWidths: [Font: Double] = [:]
-        /// Faces of the font families. A family which is not installed has
-        /// no faces.
+        /// Faces of the font families, except the ones declared with a
+        /// `CSSFontFamilyDeclaration`, whose faces are matched on their
+        /// `@font-face` rules. A family which is not installed has no faces.
         var families: [FamilySource: [Face]] = [:]
         /// Fonts of the font files of the declared families.
         var fontFiles: [FileURL: FontFile] = [:]
@@ -197,10 +206,48 @@ final class CharacterWidthResolver: Sendable {
     /// Measures a `0` in the face of the family `source` the closest to
     /// `font`, or returns `nil` if the family has no faces.
     private func measureZeroWidth(in source: FamilySource, font: Font) -> Double? {
-        guard let face = FontFaceAttributes.nearest(in: faces(of: source), weight: font.weight, width: font.width, attributes: \.attributes) else {
+        guard let face = face(of: source, weight: font.weight, width: font.width) else {
             return nil
         }
         return face.zeroWidth(weight: font.weight, width: font.width, size: font.size)
+    }
+
+    /// Returns the face of the family `source` the closest to the requested
+    /// CSS `weight` and `width`, or `nil` if the family has no faces.
+    private func face(of source: FamilySource, weight: Double, width: Double) -> Face? {
+        // A downcast rather than a public protocol requirement exposing the
+        // `@font-face` rules.
+        if
+            case let .declared(name) = source,
+            let declaration = declaration(named: name)?.declaration as? CSSFontFamilyDeclaration
+        {
+            return face(of: declaration, weight: weight, width: width)
+        }
+        return FontFaceAttributes.nearest(in: faces(of: source), weight: weight, width: width, attributes: \.attributes)
+    }
+
+    /// Returns the face of the `@font-face` rule of `declaration` the
+    /// closest to the requested CSS `weight` and `width`, like in WebKit.
+    ///
+    /// The rules are matched on their descriptors, whatever is written in
+    /// the files, so only the sources of the matched rule are read. Its face
+    /// is the first font of its first source CoreText can read. When none can
+    /// be read, the rule is skipped and the remaining rules are matched
+    /// again.
+    private func face(of declaration: CSSFontFamilyDeclaration, weight: Double, width: Double) -> Face? {
+        // The faces equally close to the requested font go to the first one,
+        // while the last `@font-face` rule wins in CSS.
+        var fontFaces = Array(declaration.fontFaces.reversed())
+        while let index = FontFaceAttributes.nearest(in: Array(fontFaces.indices), weight: weight, width: width, attributes: { FontFaceAttributes(fontFace: fontFaces[$0]) }) {
+            let fontFace = fontFaces[index]
+            for file in fontFace.fontFiles {
+                if let descriptor = fontDescriptors(in: file).first {
+                    return Face(descriptor: descriptor, fontFace: fontFace)
+                }
+            }
+            fontFaces.remove(at: index)
+        }
+        return nil
     }
 
     // MARK: - Font families
@@ -270,7 +317,8 @@ final class CharacterWidthResolver: Sendable {
     }
 
     /// Returns the faces of the family `source`, from the cache when
-    /// possible.
+    /// possible. The faces of a `CSSFontFamilyDeclaration` are matched with
+    /// `face(of:weight:width:)` instead.
     private func faces(of source: FamilySource) -> [Face] {
         if let cached = state.withLock({ $0.families[source] }) {
             return cached
@@ -326,39 +374,15 @@ final class CharacterWidthResolver: Sendable {
     }
 
     /// Returns the faces of the font files of the family declared by the app
-    /// with the given name.
+    /// with the given name, when it is not a `CSSFontFamilyDeclaration`.
     ///
     /// The faces belong to the family whatever their family name in the
-    /// files. The faces of a `CSSFontFamilyDeclaration` are its `@font-face`
-    /// rules, like in WebKit: each one is the first font of its first source
-    /// CoreText can read, with the weight and style of the rule. With other
-    /// declarations, every font of the files is a face, with the attributes
-    /// read from the file.
+    /// files. Every font of the files is a face, with the attributes read
+    /// from the file.
     private func faces(ofDeclaredFamily name: String) -> [Face] {
-        guard let declaration = declaration(named: name)?.declaration else {
-            return []
-        }
-
-        // A downcast rather than a public protocol requirement exposing the
-        // `@font-face` rules.
-        guard let declaration = declaration as? CSSFontFamilyDeclaration else {
-            return declaration.fontFiles
-                .flatMap(fontDescriptors(in:))
-                .map { Face(descriptor: $0) }
-        }
-
-        var faces: [Face] = []
-        // The faces equally close to the requested font go to the first one,
-        // while the last `@font-face` rule wins in CSS.
-        for fontFace in declaration.fontFaces.reversed() {
-            for file in fontFace.fontFiles {
-                if let descriptor = fontDescriptors(in: file).first {
-                    faces.append(Face(descriptor: descriptor, fontFace: fontFace))
-                    break
-                }
-            }
-        }
-        return faces
+        (declaration(named: name)?.fontFiles ?? [])
+            .flatMap(fontDescriptors(in:))
+            .map { Face(descriptor: $0) }
     }
 
     /// Returns the first declaration of the family with the given name, like
@@ -424,9 +448,9 @@ private struct Face: @unchecked Sendable {
     /// `font-weight` descriptor of a `@font-face` rule.
     private let weightLimits: ClosedRange<Double>?
 
-    /// Whether the traits of the font are bold: its bold symbolic trait, or
-    /// its weight trait.
-    private let hasBoldTraits: Bool
+    /// Whether the face is from a `@font-face` rule, whose weight doesn't
+    /// come from the traits of the font.
+    private let isFontFace: Bool
 
     /// Lightest CSS `font-weight` WebKit considers bold.
     private static let boldWeight: Double = 600
@@ -440,7 +464,7 @@ private struct Face: @unchecked Sendable {
         axes = Self.variationAxes(of: descriptor)
         attributes = FontFaceAttributes(descriptor: descriptor, axes: axes ?? [:])
         weightLimits = nil
-        hasBoldTraits = Self.hasBoldTraits(descriptor)
+        isFontFace = false
     }
 
     /// A face with the attributes of a `@font-face` rule.
@@ -451,9 +475,11 @@ private struct Face: @unchecked Sendable {
         // Like WebKit, the requested weight is limited to the `font-weight`
         // descriptor when there is one, otherwise only to the axis.
         weightLimits = fontFace.weight != nil ? attributes.weight : nil
-        hasBoldTraits = Self.hasBoldTraits(descriptor)
+        isFontFace = true
     }
 
+    /// Returns whether the traits of the font are bold: its bold symbolic
+    /// trait, or its weight trait.
     private static func hasBoldTraits(_ descriptor: CTFontDescriptor) -> Bool {
         let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [String: Any] ?? [:]
         let symbolicTraits = (traits[kCTFontSymbolicTrait as String] as? NSNumber)?.uint32Value ?? 0
@@ -476,13 +502,17 @@ private struct Face: @unchecked Sendable {
             return nil
         }
 
-        // Like WebKit, a face is bold when the `font-weight` descriptor of
-        // its `@font-face` rule reaches the bold weight. Without descriptor,
-        // when the font does, with its traits or its `wght` axis.
+        // Like WebKit, a face of a `@font-face` rule is bold when its
+        // `font-weight` descriptor reaches the bold weight. Without
+        // descriptor, when the `wght` axis of the font does: the traits of a
+        // static bold font don't count. Another face is bold when its font
+        // is, with its traits or its `wght` axis. Checked with the WebKit of
+        // iOS 27.2, while the one of iOS 26.5 emboldens a variable font
+        // without descriptor too.
         let isBold = if let weightLimits {
             weightLimits.upperBound >= Self.boldWeight
         } else {
-            hasBoldTraits || (glyph.weightAxis?.upperBound ?? 0) >= Self.boldWeight
+            (!isFontFace && Self.hasBoldTraits(descriptor)) || (glyph.weightAxis?.upperBound ?? 0) >= Self.boldWeight
         }
         let isEmboldened = weight >= Self.boldWeight && !isBold
         return isEmboldened ? glyph.advance + size * Self.syntheticBoldOffset : glyph.advance

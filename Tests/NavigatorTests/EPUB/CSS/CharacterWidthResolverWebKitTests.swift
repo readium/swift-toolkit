@@ -11,9 +11,9 @@ import TestSupport
 import UIKit
 
 extension CharacterWidthResolverTests {
-    /// Each case renders 100 `0` in a real navigator, with the Readium CSS
-    /// stylesheets and properties and the patch of the device (a `zoom` on
-    /// `body` on iPad, `-webkit-text-size-adjust` on iPhone).
+    /// Each case renders 100 `0` and 100 水 in a real navigator, with the
+    /// Readium CSS stylesheets and properties and the patch of the device (a
+    /// `zoom` on `body` on iPad, `-webkit-text-size-adjust` on iPhone).
     ///
     /// As each navigator takes about 2 seconds to load in the simulator, the
     /// suite only runs when the `READIUM_CHARWIDTH_TESTS` environment variable
@@ -27,7 +27,7 @@ extension CharacterWidthResolverTests {
     /// TEST_RUNNER_READIUM_CHARWIDTH_TESTS=1 scripts/test.sh ReadiumNavigatorTests/CharacterWidthResolverTests/WebKit
     /// # iPhone
     /// TEST_RUNNER_READIUM_CHARWIDTH_TESTS=1 xcodebuild test -project Playground/Playground.xcodeproj -scheme Playground \
-    ///     -destination 'platform=iOS Simulator,name=iPhone 17' \
+    ///     -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
     ///     -only-testing:ReadiumNavigatorTests/CharacterWidthResolverTests/WebKit
     /// ```
     @MainActor @Suite(
@@ -50,7 +50,8 @@ extension CharacterWidthResolverTests {
         /// it in Papyrus on iOS, nor in any font found in the installed ones.
         @Test("is as wide as measured by the resolver", arguments: [
             Rendering(name: "the publisher's fonts", preferences: EPUBPreferences()),
-            Rendering(name: "a negative letter spacing", preferences: EPUBPreferences(fontFamily: .georgia, fontSize: 1.25, letterSpacing: -0.05)),
+            // CJK allows a letter spacing.
+            Rendering(name: "CJK, with letter spacing", preferences: EPUBPreferences(fontSize: 1.25, language: Language("ja"), letterSpacing: 0.1)),
             Rendering(name: "an installed family", preferences: EPUBPreferences(fontFamily: .palatino)),
             Rendering(name: "a condensed family", preferences: EPUBPreferences(fontFamily: "Avenir Next Condensed")),
             Rendering(name: "a demi bold face", preferences: EPUBPreferences(fontFamily: "Avenir Next", fontWeight: 1.5)),
@@ -62,7 +63,7 @@ extension CharacterWidthResolverTests {
             Rendering(name: "cursive", preferences: EPUBPreferences(fontFamily: .cursive)),
             Rendering(name: "an unknown family, in Times", preferences: EPUBPreferences(fontFamily: "Unknown")),
             // Georgia, as Palatino is as wide as Times.
-            Rendering(name: "a declared family without font files, in its installed alternate", declarations: [CSSFontFamilyDeclaration(fontFamily: "Bookish", alternates: [.georgia]).eraseToAnyHTMLFontFamilyDeclaration()], preferences: EPUBPreferences(fontFamily: "Bookish")),
+            Rendering(name: "a declared family without font files, in its installed alternate", declarations: [makeDeclaration(alternates: [.georgia])], preferences: EPUBPreferences(fontFamily: "Bookish")),
             Rendering(name: "an installed family without bold face, emboldened", preferences: EPUBPreferences(fontFamily: "Papyrus", fontWeight: 1.75)),
             Rendering(name: "system-ui", preferences: EPUBPreferences(fontFamily: "system-ui")),
             Rendering(name: "system-ui at 30%, below the minimum size of the zoom", preferences: EPUBPreferences(fontFamily: "system-ui", fontSize: 0.3)),
@@ -81,6 +82,7 @@ extension CharacterWidthResolverTests {
             Rendering(name: "a declared face emboldened at 600", declarations: [makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: .normal))], preferences: EPUBPreferences(fontFamily: "Bookish", fontSize: 0.75, fontWeight: 1.5)),
             Rendering(name: "a declared face not emboldened at 500", declarations: [makeDeclaration(fontFace("LiterataFixture-Regular.ttf", weight: .normal))], preferences: EPUBPreferences(fontFamily: "Bookish", fontWeight: 1.25)),
             Rendering(name: "a static font without font-weight, emboldened at 700", declarations: [makeDeclaration(fontFace("LiterataFixture-Regular.ttf"))], preferences: EPUBPreferences(fontFamily: "Bookish", fontWeight: 1.75)),
+            Rendering(name: "a static bold font without font-weight, emboldened at 700", declarations: [makeDeclaration(fontFace("LiterataFixture-Bold.ttf"))], preferences: EPUBPreferences(fontFamily: "Bookish", fontWeight: 1.75)),
             Rendering(name: "a rule without descriptors, matched as normal", declarations: [makeDeclaration(fontFace("LiterataFixture-Bold.ttf"), fontFace("LiterataFixture-Regular.ttf", weight: .bold))], preferences: EPUBPreferences(fontFamily: "Bookish")),
             Rendering(name: "the last of equally close rules", declarations: [makeDeclaration(fontFace("LiterataFixture-Regular.ttf"), fontFace("LiterataFixture-Bold.ttf"))], preferences: EPUBPreferences(fontFamily: "Bookish")),
             Rendering(name: "a heavier weight on a variable font without font-weight", declarations: [variableLiterata(weight: nil)], preferences: EPUBPreferences(fontFamily: "Bookish", fontWeight: 1.75)),
@@ -91,6 +93,7 @@ extension CharacterWidthResolverTests {
         func rendering(_ rendering: Rendering) async throws {
             let probe = try await renderProbe(rendering)
             let settings = probe.settings
+            let isCJK = settings.cssLayout.stylesheets.isCJK
             let bodyZoom = ReadiumCSS.bodyZoom(fontSize: settings.fontSize, userInterfaceIdiom: UIDevice.current.userInterfaceIdiom)
 
             // The rects are in points, with the `zoom` on `body`.
@@ -102,9 +105,12 @@ extension CharacterWidthResolverTests {
                 in: CharacterWidthResolver.Font(family: settings.fontFamily, fontWeight: settings.fontWeight, fontWidth: settings.fontWidth, fontSize: settings.fontSize),
                 letterSpacing: settings.isApplicable(\.letterSpacing) ? settings.letterSpacing : nil,
                 bodyZoom: bodyZoom,
-                isCJK: settings.cssLayout.stylesheets.isCJK
+                isCJK: isCJK
             )
-            #expect(abs(expected - probe.characterWidth) / probe.characterWidth < 0.01, "resolver \(expected), WebKit \(probe.characterWidth)")
+            // A `0` is half-width with the CJK stylesheets, which count
+            // full-width ideographs instead.
+            let rendered = isCJK ? probe.ideographWidth : probe.zeroWidth
+            #expect(abs(expected - rendered) / rendered < 0.01, "resolver \(expected), WebKit \(rendered)")
         }
     }
 }
@@ -115,7 +121,9 @@ extension CharacterWidthResolverTests {
 private struct RenderedProbe {
     let settings: EPUBSettings
     /// Width of one `0`, in the units of the rects.
-    let characterWidth: Double
+    let zeroWidth: Double
+    /// Width of one full-width ideograph, in the units of the rects.
+    let ideographWidth: Double
     /// Width of the 100px ruler, in the units of the rects.
     let rulerWidth: Double
     /// Scale of the visual viewport.
@@ -158,19 +166,21 @@ private struct RenderedProbe {
 
     // The spread's web view is private to the navigator, and its public
     // `evaluateJavaScript(_:)` doesn't await promises such as
-    // `document.fonts.ready`, so the font status is polled instead. The rect
-    // is read first, as the layout it triggers is what requests the web
+    // `document.fonts.ready`, so the font status is polled instead. The rects
+    // are read first, as the layout they trigger is what requests the web
     // fonts: before it, the status can be `loaded` with the fonts of the
     // previous layout.
     let result = try #require(try await poll { () -> [String: Any]? in
         try await navigator.evaluateJavaScript("""
         (function() {
-          const probeWidth = document.getElementById('probe').getBoundingClientRect().width;
+          const zerosWidth = document.getElementById('zeros').getBoundingClientRect().width;
+          const ideographsWidth = document.getElementById('ideographs').getBoundingClientRect().width;
           if (document.fonts.status !== 'loaded') {
             return null;
           }
           return {
-            characterWidth: probeWidth / 100,
+            zeroWidth: zerosWidth / 100,
+            ideographWidth: ideographsWidth / 100,
             rulerWidth: document.getElementById('ruler').getBoundingClientRect().width,
             scale: window.visualViewport.scale,
           };
@@ -180,7 +190,8 @@ private struct RenderedProbe {
 
     return try RenderedProbe(
         settings: navigator.settings,
-        characterWidth: #require(result["characterWidth"] as? Double),
+        zeroWidth: #require(result["zeroWidth"] as? Double),
+        ideographWidth: #require(result["ideographWidth"] as? Double),
         rulerWidth: #require(result["rulerWidth"] as? Double),
         scale: #require(result["scale"] as? Double)
     )

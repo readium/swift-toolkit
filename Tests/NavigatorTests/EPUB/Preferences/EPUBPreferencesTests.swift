@@ -575,8 +575,8 @@ enum EPUBPreferencesTests {
             Limit(\.wordSpacing, "wordSpacing", 0.3, "0.3"),
         ]
 
-        @Test("the settings limit the defaults set after their initialization")
-        func defaultsSetAfterInit() {
+        @Test("the settings limit the defaults set after their initialization", arguments: [-1, .nan])
+        func defaultsSetAfterInit(minimalLineLength: Double) {
             var defaults = EPUBDefaults()
             defaults.columnCount = 0
             defaults.fontSize = -1
@@ -584,7 +584,7 @@ enum EPUBPreferencesTests {
             defaults.fontWidth = 0.1
             defaults.letterSpacing = -1
             defaults.maximalLineLength = 0
-            defaults.minimalLineLength = .nan
+            defaults.minimalLineLength = minimalLineLength
             defaults.optimalLineLength = 0
             defaults.pageMargins = -1
             defaults.paragraphSpacing = -1

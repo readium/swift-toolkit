@@ -208,7 +208,7 @@ private struct EPUBReflowablePreferences: View {
                 "Minimal line length",
                 subtitle: "Removes columns when the lines would be shorter. Applied when paginated with a fix number of columns (2 or more).",
                 value: model.binding(\.shared.minimalLineLength),
-                spec: .lineLength,
+                spec: .minimalLineLength,
                 placeholder: settings.minimalLineLength,
                 isActive: settings.isApplicable(\.minimalLineLength)
             )
@@ -622,6 +622,7 @@ struct StepperSpec {
     static let fontWidth = StepperSpec(range: 0.5 ... 2.5, step: 0.1, start: 1.0)
     static let lineHeight = StepperSpec(range: 1.0 ... 2.0, step: 0.1, start: 1.5, format: decimal)
     static let lineLength = StepperSpec(range: 20 ... 100, step: 1, start: 65, format: characters)
+    static let minimalLineLength = StepperSpec(range: 0 ... 100, step: 1, start: 40, format: { $0 == 0 ? "None" : characters($0) })
     static let pageMargins = StepperSpec(range: 0.0 ... 4.0, step: 0.3, start: 1.0, format: decimal)
     static let paragraphIndent = StepperSpec(range: 0.0 ... 3.0, step: 0.2, start: 0.0)
     static let paragraphSpacing = StepperSpec(range: 0.0 ... 2.0, step: 0.1, start: 0.0)

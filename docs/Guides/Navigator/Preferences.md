@@ -292,7 +292,7 @@ You can adjust this layout with the following preferences. The line lengths are 
 
 With vertical text, the line length is the height of the lines, and the margins are at the top and bottom.
 
-The Navigator falls back on the fixed characters when neither the preferences nor the `EPUBDefaults` set the line lengths. You can set `.infinity` and `0` in either, and a preference overrides the default. For example, to let the lines take all the available width and always display the requested number of columns, unless the user chooses otherwise:
+The Navigator falls back on these default counts when neither the preferences nor the `EPUBDefaults` set the line lengths. You can set `.infinity` and `0` in either, and a preference overrides the default. For example, to let the lines take all the available width and always display the requested number of columns, unless the user chooses otherwise:
 
 ```swift
 let navigator = try EPUBNavigatorViewController(
