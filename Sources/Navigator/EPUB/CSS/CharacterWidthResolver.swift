@@ -589,7 +589,7 @@ private struct Face: @unchecked Sendable {
         }
         var advance = CGSize.zero
         CTFontGetAdvancesForGlyphs(measuredFont, .horizontal, &glyph, &advance, 1)
-        return (advance: advance.width, weightAxis: axes[FontFaceAttributes.weightAxis])
+        return (advance: Double(advance.width), weightAxis: axes[FontFaceAttributes.weightAxis])
     }
 }
 
