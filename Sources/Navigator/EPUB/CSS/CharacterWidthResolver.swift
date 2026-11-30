@@ -13,15 +13,28 @@ import UIKit
 /// rendered in the web views.
 ///
 /// A character is a `0` (the CSS `ch` unit), measured with CoreText in the
-/// first family of the `font-family` stack installed on the device, or a
+/// first family of the `font-family` stack which can be measured, or a
 /// full-width ideograph of 1em (the CSS `ic` unit) with the CJK stylesheets.
+///
+/// A family of the stack is measured either in the fonts installed on the
+/// device, or in the font files of a family declared by the app in
+/// `fontFamilyDeclarations`, read with CoreText without registering them.
+/// Like WebKit, the faces of a `CSSFontFamilyDeclaration` get the weight and
+/// style of their `@font-face` rules, whatever is written in the files, and
+/// each rule uses the first of its sources CoreText can read. As in CSS, an
+/// italic face is used only when the family has no upright face. A declared
+/// family whose files CoreText can't read is skipped like a family which is
+/// not installed. A declared family without local font files adds no
+/// `@font-face` rule which can be measured, so it is looked up in the
+/// installed fonts like any other family. The files of a declared family are
+/// read the first time a measurement needs them, once each.
 ///
 /// The fallbacks follow the font WebKit renders in each case:
 ///
-/// - With a `fontFamily` setting whose stack has no installed family, Times.
-///   Readium CSS sets `font-family: var(--USER__fontFamily) !important`
-///   without a generic family at the end, so WebKit uses its standard font,
-///   Times on iOS.
+/// - With a `fontFamily` setting whose stack has no family which can be
+///   measured, Times. Readium CSS sets
+///   `font-family: var(--USER__fontFamily) !important` without a generic
+///   family at the end, so WebKit uses its standard font, Times on iOS.
 /// - Without a `fontFamily` setting, Iowan Old Style. Readium CSS doesn't
 ///   override the font, so the text is in the publisher's fonts, which can't
 ///   be measured, or in the Readium CSS default `--RS__baseFontFamily`,
@@ -31,13 +44,10 @@ import UIKit
 ///
 /// Iowan Old Style is also the last font tried after Times, then a constant
 /// width, but they are not reached with the fonts installed on iOS.
-///
-/// The families declared by the app in `fontFamilyDeclarations` are not
-/// measured: they are skipped, so the stack continues with their alternates.
 final class CharacterWidthResolver: Sendable {
     /// Font size of the text at a 100% `fontSize` setting, in points. A CSS
     /// px is a point in the web views.
-    static let baseFontSize: Double = 16
+    private static let baseFontSize: Double = 16
 
     /// Width of a `0` in Iowan Old Style, in ems: 65 of them measure 578pt
     /// at the 16pt base font size. Used only when no font can be measured,
@@ -83,20 +93,8 @@ final class CharacterWidthResolver: Sendable {
         /// Faces of the font families. A family which is not installed has
         /// no faces.
         var families: [FamilySource: [Face]] = [:]
-        var measurementCount = 0
-        var familyLookupCount = 0
-    }
-
-    /// Test hook: number of fonts measured with CoreText, without the cached
-    /// widths.
-    var measurementCount: Int {
-        state.withLock { $0.measurementCount }
-    }
-
-    /// Test hook: number of font families looked up with CoreText, without
-    /// the cached families.
-    var familyLookupCount: Int {
-        state.withLock { $0.familyLookupCount }
+        /// Fonts of the font files of the declared families.
+        var fontFiles: [FileURL: FontFile] = [:]
     }
 
     init(fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration] = []) {
@@ -151,9 +149,9 @@ final class CharacterWidthResolver: Sendable {
         var sources: [FamilySource] = []
         if let family = font.family {
             sources = ReadiumCSS.resolveFontStack(of: family, declarations: fontFamilyDeclarations)
-                .compactMap(source(of:))
+                .map(source(of:))
             // The standard font of WebKit, used when no family of the stack
-            // is installed.
+            // can be measured.
             sources.append(.installed("times"))
         }
         // The Readium CSS default font for Latin text, standing in for the
@@ -169,12 +167,11 @@ final class CharacterWidthResolver: Sendable {
     }
 
     /// Measures a `0` in the face of the family `source` the closest to
-    /// `font`, or returns `nil` if the family is not installed.
+    /// `font`, or returns `nil` if the family has no faces.
     private func measureZeroWidth(in source: FamilySource, font: Font) -> Double? {
         guard let face = FontFaceAttributes.nearest(in: faces(of: source), weight: font.weight, width: font.width, attributes: \.attributes) else {
             return nil
         }
-        state.withLock { $0.measurementCount += 1 }
         return face.zeroWidth(weight: font.weight, width: font.width, size: font.size)
     }
 
@@ -186,6 +183,9 @@ final class CharacterWidthResolver: Sendable {
         case installed(String)
         /// The system font with the given design.
         case system(SystemDesign)
+        /// A family declared by the app in `fontFamilyDeclarations`, by
+        /// name.
+        case declared(String)
     }
 
     private enum SystemDesign: Hashable {
@@ -201,11 +201,12 @@ final class CharacterWidthResolver: Sendable {
         }
     }
 
-    /// Returns the source of a family of the CSS `font-family` stack, or
-    /// `nil` for a family declared by the app, which is not measured.
-    private func source(of family: String) -> FamilySource? {
-        guard !fontFamilyDeclarations.contains(where: { $0.fontFamily.rawValue == family }) else {
-            return nil
+    /// Returns the source of a family of the CSS `font-family` stack.
+    private func source(of family: String) -> FamilySource {
+        // A declared family with font files hides an installed family with
+        // the same name, as its `@font-face` rules do in WebKit.
+        if let declaration = declaration(named: family), !declaration.fontFiles.isEmpty {
+            return .declared(family)
         }
 
         // The CSS keywords are case-insensitive. The generic families are the
@@ -247,12 +248,11 @@ final class CharacterWidthResolver: Sendable {
             Self.faces(ofInstalledFamily: name)
         case let .system(design):
             Self.faces(ofSystemDesign: design)
+        case let .declared(name):
+            faces(ofDeclaredFamily: name)
         }
 
-        state.withLock {
-            $0.families[source] = faces
-            $0.familyLookupCount += 1
-        }
+        state.withLock { $0.families[source] = faces }
         return faces
     }
 
@@ -292,6 +292,60 @@ final class CharacterWidthResolver: Sendable {
         CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String
     }
 
+    /// Returns the faces of the font files of the family declared by the app
+    /// with the given name.
+    ///
+    /// The faces belong to the family whatever their family name in the
+    /// files. The faces of a `CSSFontFamilyDeclaration` are its `@font-face`
+    /// rules, like in WebKit: each one is the first font of its first source
+    /// CoreText can read, with the weight and style of the rule. With other
+    /// declarations, every font of the files is a face, with the attributes
+    /// read from the file.
+    private func faces(ofDeclaredFamily name: String) -> [Face] {
+        guard let declaration = declaration(named: name)?.declaration else {
+            return []
+        }
+
+        // A downcast rather than a public protocol requirement exposing the
+        // `@font-face` rules.
+        guard let declaration = declaration as? CSSFontFamilyDeclaration else {
+            return declaration.fontFiles
+                .flatMap(fontDescriptors(in:))
+                .map { Face(descriptor: $0) }
+        }
+
+        var faces: [Face] = []
+        // The faces equally close to the requested font go to the first one,
+        // while the last `@font-face` rule wins in CSS.
+        for fontFace in declaration.fontFaces.reversed() {
+            for file in fontFace.fontFiles {
+                if let descriptor = fontDescriptors(in: file).first {
+                    faces.append(Face(descriptor: descriptor, fontFace: fontFace))
+                    break
+                }
+            }
+        }
+        return faces
+    }
+
+    /// Returns the first declaration of the family with the given name, like
+    /// `ReadiumCSS.resolveFontStack(of:declarations:)`.
+    private func declaration(named name: String) -> AnyHTMLFontFamilyDeclaration? {
+        fontFamilyDeclarations.first { $0.fontFamily.rawValue == name }
+    }
+
+    /// Returns the descriptors of the fonts in a font file, from the cache
+    /// when possible.
+    private func fontDescriptors(in file: FileURL) -> [CTFontDescriptor] {
+        if let cached = state.withLock({ $0.fontFiles[file] }) {
+            return cached.descriptors
+        }
+
+        let fontFile = FontFile(file: file)
+        state.withLock { $0.fontFiles[file] = fontFile }
+        return fontFile.descriptors
+    }
+
     /// Returns the variable face of the system font with the given design.
     private static func faces(ofSystemDesign design: SystemDesign) -> [Face] {
         guard let descriptor = UIFont.systemFont(ofSize: baseFontSize).fontDescriptor.withDesign(design.uiDesign) else {
@@ -301,7 +355,27 @@ final class CharacterWidthResolver: Sendable {
     }
 }
 
-/// A face of a font family installed on the device.
+/// Fonts read from a font file, without registering them.
+///
+/// CoreText font descriptors are immutable and can be used from any thread.
+private struct FontFile: @unchecked Sendable {
+    /// Descriptors of the fonts, empty when CoreText can't read the file.
+    let descriptors: [CTFontDescriptor]
+
+    init(file: FileURL) {
+        let descriptors = CTFontManagerCreateFontDescriptorsFromURL(file.url as CFURL) as? [CTFontDescriptor] ?? []
+
+        // A variable font has a descriptor for each of its named instances,
+        // with their variations. Only its default instance is kept, as the
+        // variations are set from the requested font.
+        let defaultInstances = descriptors.filter {
+            (CTFontDescriptorCopyAttribute($0, kCTFontVariationAttribute) as? [NSNumber: NSNumber])?.isEmpty ?? true
+        }
+        self.descriptors = defaultInstances.isEmpty ? descriptors : defaultInstances
+    }
+}
+
+/// A face of a font family.
 ///
 /// CoreText font descriptors are immutable and can be used from any thread.
 private struct Face: @unchecked Sendable {
@@ -309,14 +383,35 @@ private struct Face: @unchecked Sendable {
     let attributes: FontFaceAttributes
 
     /// Variation axes of the face, when its descriptor has them (the system
-    /// fonts). Otherwise they are read from the measured font.
+    /// fonts and the variable font files). Otherwise they are read from the
+    /// measured font.
     private let axes: [Int: ClosedRange<Double>]?
 
+    /// CSS `font-weight` values the `wght` axis is limited to, from the
+    /// `font-weight` descriptor of a `@font-face` rule.
+    private let weightLimits: ClosedRange<Double>?
+
+    /// A face with the attributes read from the font.
     init(descriptor: CTFontDescriptor) {
         self.descriptor = descriptor
-        axes = CTFontDescriptorCopyAttribute(descriptor, kCTFontVariationAxesAttribute)
-            .map(FontFaceAttributes.variationAxes)
+        axes = Self.variationAxes(of: descriptor)
         attributes = FontFaceAttributes(descriptor: descriptor, axes: axes ?? [:])
+        weightLimits = nil
+    }
+
+    /// A face with the attributes of a `@font-face` rule.
+    init(descriptor: CTFontDescriptor, fontFace: CSSFontFace) {
+        self.descriptor = descriptor
+        axes = Self.variationAxes(of: descriptor)
+        attributes = FontFaceAttributes(fontFace: fontFace)
+        // Like WebKit, the requested weight is limited to the `font-weight`
+        // descriptor when there is one, otherwise only to the axis.
+        weightLimits = fontFace.weight != nil ? attributes.weight : nil
+    }
+
+    private static func variationAxes(of descriptor: CTFontDescriptor) -> [Int: ClosedRange<Double>]? {
+        CTFontDescriptorCopyAttribute(descriptor, kCTFontVariationAxesAttribute)
+            .map(FontFaceAttributes.variationAxes)
     }
 
     /// Returns the width of a `0` in this face at `size`, with its `wght` and
@@ -338,6 +433,7 @@ private struct Face: @unchecked Sendable {
 
         var variations: [NSNumber: NSNumber] = [:]
         if let range = axes[FontFaceAttributes.weightAxis] {
+            let weight = weightLimits.map { weight.clamped(to: $0) } ?? weight
             variations[NSNumber(value: FontFaceAttributes.weightAxis)] = NSNumber(value: weight.clamped(to: range))
         }
         if let range = axes[FontFaceAttributes.widthAxis] {
@@ -391,6 +487,22 @@ struct FontFaceAttributes: Equatable, Sendable {
             width: axes[Self.widthAxis] ?? Self.cssWidth(ofTrait: widthTrait).singleValueRange,
             isItalic: symbolicTraits & CTFontSymbolicTraits.traitItalic.rawValue != 0
         )
+    }
+
+    /// Reads the attributes of a face from the descriptors of its
+    /// `@font-face` rule. Like in WebKit, a missing descriptor has the CSS
+    /// initial value, `normal`. `CSSFontFace` has no `font-stretch`
+    /// descriptor.
+    init(fontFace: CSSFontFace) {
+        let weight: ClosedRange<Double> = switch fontFace.weight {
+        case let .standard(weight):
+            Double(weight.rawValue).singleValueRange
+        case let .variable(range):
+            Double(range.lowerBound) ... Double(range.upperBound)
+        case nil:
+            Double(CSSStandardFontWeight.normal.rawValue).singleValueRange
+        }
+        self.init(weight: weight, width: 100 ... 100, isItalic: fontFace.style == .italic)
     }
 
     static let weightAxis = 0x7767_6874 // 'wght'

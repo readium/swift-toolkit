@@ -64,6 +64,7 @@ import UIKit
     struct ResolvedLayout: Sendable, CustomTestStringConvertible {
         let name: String
         let preferences: EPUBPreferences
+        var fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration] = []
         var userInterfaceIdiom: UIUserInterfaceIdiom = .pad
         var colCount: Int = 1
         let lineLength: Double
@@ -75,7 +76,10 @@ import UIKit
         /// Checks the layout resolved in a view of `size`, with a tolerance
         /// for the line length.
         @MainActor func expectLayout(in size: CGSize) throws {
-            let viewModel = makeViewModel(preferences: preferences, userInterfaceIdiom: userInterfaceIdiom)
+            let viewModel = makeViewModel(
+                config: EPUBNavigatorViewController.Configuration(preferences: preferences, fontFamilyDeclarations: fontFamilyDeclarations),
+                userInterfaceIdiom: userInterfaceIdiom
+            )
             viewModel.viewDidLayout(size: size, reflowableContentInset: .zero, hingeWidth: nil)
             let layout = try #require(viewModel.resolvedLayout)
             #expect(layout.colCount == colCount)
@@ -118,6 +122,7 @@ import UIKit
         ResolvedLayout(name: "the publisher's fonts", preferences: scrolled(), lineLength: 40 * iowanWidth * 1.5),
         ResolvedLayout(name: "a condensed font", preferences: scrolled(fontFamily: "Avenir Next Condensed"), lineLength: 40 * measuredWidth("Avenir Next Condensed") * 1.5),
         ResolvedLayout(name: "a bold weight", preferences: scrolled(fontWeight: 1.75), lineLength: 40 * measuredWidth(nil, fontWeight: 1.75) * 1.5),
+        ResolvedLayout(name: "a font declared by the app", preferences: scrolled(fontFamily: "Bookish"), fontFamilyDeclarations: [bookish], lineLength: 40 * zeroWidth(inFontFile: "LiterataFixture-Regular.ttf") * 1.5),
         ResolvedLayout(name: "a condensed width", preferences: scrolled(fontFamily: .helveticaNeue, fontWidth: 0.8), lineLength: 40 * measuredWidth(.helveticaNeue, fontWidth: 0.8) * 1.5),
         ResolvedLayout(name: "letter spacing on iPad", preferences: scrolled(letterSpacing: 0.1), lineLength: 40 * (iowanWidth * 1.5 + 0.1 * 16 * 1.5)),
         ResolvedLayout(name: "letter spacing on iPhone", preferences: scrolled(letterSpacing: 0.1), userInterfaceIdiom: .phone, lineLength: 40 * (iowanWidth * 1.5 + 0.1 * 16)),
@@ -225,6 +230,12 @@ private func measuredWidth(_ fontFamily: FontFamily?, fontWeight: Double? = nil,
         isCJK: false
     )
 }
+
+/// A font family declared by the app, in the Literata Fixture font.
+private let bookish = CSSFontFamilyDeclaration(
+    fontFamily: "Bookish",
+    fontFaces: [CSSFontFace(file: fontFixtures.url(for: "LiterataFixture-Regular.ttf"))]
+).eraseToAnyHTMLFontFamilyDeclaration()
 
 /// Scrolled preferences at a 150% font size, with a maximal line length of
 /// 40 characters.
