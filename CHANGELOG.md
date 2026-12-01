@@ -51,6 +51,10 @@ All notable changes to this project will be documented in this file. Take a look
 
 ### Fixed
 
+#### Shared
+
+* `DocumentTypes.supportedUTTypes` now includes the types the system registered for the supported file extensions. Files such as `.cbz` were disabled in the document pickers when another app exported its own type for their extension.
+
 #### Navigator
 
 * The `AudioNavigator` now resumes by itself after the network stalls, instead of stopping until the app returns to the foreground when it is in the background.
