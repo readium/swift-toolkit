@@ -1064,18 +1064,17 @@ extension EPUBNavigatorViewController: EPUBNavigatorViewModelDelegate {
     }
 
     func epubNavigatorViewModel(_ viewModel: EPUBNavigatorViewModel, runScript script: String, in scope: EPUBScriptScope) {
-        Task {
-            // The tasks resume from `initialized()` in the order they were
-            // created, which keeps the scripts in request order.
-            await initialized()
-
-            guard let paginationView = paginationView else {
+        // The callbacks run in the order they were registered, and the
+        // scripts are handed to the views without suspending, so the scripts
+        // keep their request order whatever the scheduling of the tasks.
+        whenInitialized { [weak self] in
+            guard let self, let paginationView = paginationView else {
                 return
             }
 
             switch scope {
             case .currentResource:
-                await (paginationView.currentView as? EPUBSpreadView)?.evaluateScript(script)
+                (paginationView.currentView as? EPUBSpreadView)?.evaluateScript(script) { _ in }
 
             case .loadedResources:
                 // Handed to all the views in this main actor job, otherwise an
@@ -1095,7 +1094,7 @@ extension EPUBNavigatorViewController: EPUBNavigatorViewModelDelegate {
                     else {
                         continue
                     }
-                    await view.evaluateScript(script, inHREF: href)
+                    view.evaluateScript(script, inHREF: href) { _ in }
                     return
                 }
             }
