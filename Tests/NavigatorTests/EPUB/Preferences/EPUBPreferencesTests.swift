@@ -69,11 +69,11 @@ enum EPUBPreferencesTests {
                 ligatures: nil,
                 lineHeight: nil,
                 linkColor: nil,
-                maximalLineLength: 80,
-                minimalLineLength: 40,
+                maximalLineLength: 70,
+                minimalLineLength: 30,
                 noRuby: false,
                 offsetFirstPage: nil,
-                optimalLineLength: 65,
+                optimalLineLength: 45,
                 pageMargins: 1.0,
                 paragraphIndent: nil,
                 paragraphSpacing: nil,
@@ -370,13 +370,46 @@ enum EPUBPreferencesTests {
             ),
             Resolution(
                 name: "limits set by the preferences, overriding the defaults removing them",
-                preferences: EPUBPreferences(maximalLineLength: 70, minimalLineLength: 30),
+                preferences: EPUBPreferences(maximalLineLength: 60, minimalLineLength: 25),
                 defaults: EPUBDefaults(maximalLineLength: .infinity, minimalLineLength: 0),
-                minimal: 30, maximal: 70
+                minimal: 25, maximal: 60
             ),
         ])
         func resolution(_ example: Resolution) {
             let resolved = settings(preferences: example.preferences, defaults: example.defaults)
+            #expect(resolved.minimalLineLength == example.minimal)
+            #expect(resolved.maximalLineLength == example.maximal)
+        }
+
+        /// Line lengths resolved on a device, when neither the preferences
+        /// nor the defaults set them, unless stated otherwise.
+        struct Fallback: Sendable, CustomTestStringConvertible {
+            let name: String
+            let userInterfaceIdiom: UIUserInterfaceIdiom
+            var defaults = EPUBDefaults()
+            let optimal: Double
+            let minimal: Double
+            let maximal: Double
+
+            var testDescription: String {
+                name
+            }
+        }
+
+        @Test("the line lengths fall back on shorter lines on iPhone", arguments: [
+            Fallback(name: "iPhone", userInterfaceIdiom: .phone, optimal: 30, minimal: 20, maximal: 70),
+            Fallback(name: "iPad", userInterfaceIdiom: .pad, optimal: 45, minimal: 30, maximal: 70),
+            Fallback(name: "Mac", userInterfaceIdiom: .mac, optimal: 45, minimal: 30, maximal: 70),
+            Fallback(
+                name: "iPhone with the defaults setting them",
+                userInterfaceIdiom: .phone,
+                defaults: EPUBDefaults(maximalLineLength: 90, minimalLineLength: 30, optimalLineLength: 60),
+                optimal: 60, minimal: 30, maximal: 90
+            ),
+        ])
+        func fallback(_ example: Fallback) {
+            let resolved = settings(defaults: example.defaults, userInterfaceIdiom: example.userInterfaceIdiom)
+            #expect(resolved.optimalLineLength == example.optimal)
             #expect(resolved.minimalLineLength == example.minimal)
             #expect(resolved.maximalLineLength == example.maximal)
         }
@@ -517,7 +550,7 @@ enum EPUBPreferencesTests {
             }
         }
 
-        static let customDefaults = EPUBDefaults(columnCount: 2, fontSize: 1.4, maximalLineLength: 90, minimalLineLength: 30, optimalLineLength: 60)
+        static let customDefaults = EPUBDefaults(columnCount: 2, fontSize: 1.4, maximalLineLength: 90, minimalLineLength: 25, optimalLineLength: 60)
 
         static let limits: [Limit] = [
             // Out of range, falling back on the defaults.
@@ -529,16 +562,16 @@ enum EPUBPreferencesTests {
             Limit(\.fontSize, "fontSize", .nan, "1.0"),
             Limit(\.fontSize, "fontSize", 0, "1.4", defaults: customDefaults, defaultsDescription: "custom defaults"),
             Limit(\.fontSize, "fontSize", -1, "1.4", defaults: customDefaults, defaultsDescription: "custom defaults"),
-            Limit(\.maximalLineLength, "maximalLineLength", 0, "80.0"),
-            Limit(\.maximalLineLength, "maximalLineLength", -1, "80.0"),
-            Limit(\.maximalLineLength, "maximalLineLength", .nan, "80.0"),
+            Limit(\.maximalLineLength, "maximalLineLength", 0, "70.0"),
+            Limit(\.maximalLineLength, "maximalLineLength", -1, "70.0"),
+            Limit(\.maximalLineLength, "maximalLineLength", .nan, "70.0"),
             Limit(\.maximalLineLength, "maximalLineLength", 0, "90.0", defaults: customDefaults, defaultsDescription: "custom defaults"),
             Limit(\.maximalLineLength, "maximalLineLength", 0, "inf", defaults: EPUBDefaults(maximalLineLength: .infinity), defaultsDescription: "an infinite default"),
-            Limit(\.minimalLineLength, "minimalLineLength", -1, "40.0"),
-            Limit(\.minimalLineLength, "minimalLineLength", .nan, "40.0"),
-            Limit(\.minimalLineLength, "minimalLineLength", -1, "30.0", defaults: customDefaults, defaultsDescription: "custom defaults"),
-            Limit(\.optimalLineLength, "optimalLineLength", 0, "65.0"),
-            Limit(\.optimalLineLength, "optimalLineLength", -1, "65.0"),
+            Limit(\.minimalLineLength, "minimalLineLength", -1, "30.0"),
+            Limit(\.minimalLineLength, "minimalLineLength", .nan, "30.0"),
+            Limit(\.minimalLineLength, "minimalLineLength", -1, "25.0", defaults: customDefaults, defaultsDescription: "custom defaults"),
+            Limit(\.optimalLineLength, "optimalLineLength", 0, "45.0"),
+            Limit(\.optimalLineLength, "optimalLineLength", -1, "45.0"),
             Limit(\.optimalLineLength, "optimalLineLength", 0, "60.0", defaults: customDefaults, defaultsDescription: "custom defaults"),
 
             // Out of range, limited.
@@ -596,9 +629,9 @@ enum EPUBPreferencesTests {
             #expect(settings.fontWeight == 2.5)
             #expect(settings.fontWidth == 0.5)
             #expect(settings.letterSpacing == 0)
-            #expect(settings.maximalLineLength == 80)
-            #expect(settings.minimalLineLength == 40)
-            #expect(settings.optimalLineLength == 65)
+            #expect(settings.maximalLineLength == 70)
+            #expect(settings.minimalLineLength == 30)
+            #expect(settings.optimalLineLength == 45)
             #expect(settings.pageMargins == 0)
             #expect(settings.paragraphSpacing == 0)
             #expect(settings.wordSpacing == 0)
@@ -627,9 +660,9 @@ enum EPUBPreferencesTests {
                 fontWidth: 2.5,
                 darkenImages: 1,
                 letterSpacing: 0,
-                maximalLineLength: 80,
-                minimalLineLength: 40,
-                optimalLineLength: 65,
+                maximalLineLength: 70,
+                minimalLineLength: 30,
+                optimalLineLength: 45,
                 pageMargins: 0,
                 paragraphSpacing: 0,
                 wordSpacing: 0
@@ -1011,7 +1044,7 @@ private let allDefaults = EPUBDefaults(
     ligatures: false,
     lineHeight: 1.7,
     maximalLineLength: 90,
-    minimalLineLength: 30,
+    minimalLineLength: 35,
     noRuby: true,
     offsetFirstPage: true,
     optimalLineLength: 60,
@@ -1122,14 +1155,16 @@ private func settings(
     preferences: EPUBPreferences = EPUBPreferences(),
     defaults: EPUBDefaults = EPUBDefaults(),
     layout: Layout? = nil,
-    readingOrder: [Link] = [Link(href: "c1.xhtml", mediaType: .xhtml)]
+    readingOrder: [Link] = [Link(href: "c1.xhtml", mediaType: .xhtml)],
+    userInterfaceIdiom: UIUserInterfaceIdiom = .unspecified
 ) -> EPUBSettings {
     let metadata = Metadata(title: "Test", layout: layout)
     return EPUBSettings(
         preferences: preferences,
         defaults: defaults,
         metadata: metadata,
-        layouts: EPUBLayouts(readingOrder: readingOrder, metadata: metadata)
+        layouts: EPUBLayouts(readingOrder: readingOrder, metadata: metadata),
+        userInterfaceIdiom: userInterfaceIdiom
     )
 }
 

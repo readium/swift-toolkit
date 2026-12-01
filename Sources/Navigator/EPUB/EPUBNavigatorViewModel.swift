@@ -50,7 +50,7 @@ enum EPUBScriptScope {
     private let layouts: EPUBLayouts
 
     /// - Parameter userInterfaceIdiom: Device used to choose the WebKit
-    ///   patch of Readium CSS.
+    ///   patch of Readium CSS and the default line lengths.
     convenience init(
         publication: Publication,
         readingOrder: ReadingOrder,
@@ -124,7 +124,8 @@ enum EPUBScriptScope {
             preferences: config.preferences,
             metadata: publication.metadata,
             layouts: layouts,
-            config: config
+            config: config,
+            userInterfaceIdiom: userInterfaceIdiom
         )
 
         css = ReadiumCSS(
@@ -213,7 +214,8 @@ enum EPUBScriptScope {
             preferences: preferences,
             metadata: publication.metadata,
             layouts: layouts,
-            config: config
+            config: config,
+            userInterfaceIdiom: userInterfaceIdiom
         )
     }
 
@@ -476,13 +478,15 @@ private extension EPUBSettings {
         preferences: EPUBPreferences,
         metadata: Metadata,
         layouts: EPUBLayouts,
-        config: EPUBNavigatorViewController.Configuration
+        config: EPUBNavigatorViewController.Configuration,
+        userInterfaceIdiom: UIUserInterfaceIdiom
     ) {
         self.init(
             preferences: preferences,
             defaults: config.defaults,
             metadata: metadata,
-            layouts: layouts
+            layouts: layouts,
+            userInterfaceIdiom: userInterfaceIdiom
         )
 
         // Force-enables scroll when VoiceOver is running, because pagination

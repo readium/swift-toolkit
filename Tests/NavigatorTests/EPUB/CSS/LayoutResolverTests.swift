@@ -387,6 +387,7 @@ struct LayoutResolverTests {
         let width: Double
         var safeArea: Double = 0
         var scroll: Bool = false
+        var userInterfaceIdiom: UIUserInterfaceIdiom = .pad
         let colCount: Int
         let lineLength: Double
 
@@ -396,29 +397,30 @@ struct LayoutResolverTests {
     }
 
     @Test("layout with the default settings", arguments: [
-        // Two columns of the optimal line length need 2 × (65 × 8.89 + 2 × 30),
-        // and the maximal line length is 80 × 8.89 = 711.38.
-        DeviceLayout(name: "below the 2 columns threshold", width: 1275, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "at the 2 columns threshold", width: 1276, colCount: 2, lineLength: 578),
-        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, colCount: 1, lineLength: 342),
-        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPhone Duo unfolded landscape", width: 951, safeArea: 84, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad mini portrait", width: 744, colCount: 1, lineLength: 684),
-        DeviceLayout(name: "iPad mini landscape", width: 1133, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 11-inch portrait", width: 820, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Pro 11-inch landscape", width: 1210, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 13-inch landscape", width: 1366, colCount: 2, lineLength: 623),
-        DeviceLayout(name: "iPad Pro 13-inch portrait", width: 1032, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, colCount: 2, lineLength: 628),
-        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, scroll: true, colCount: 1, lineLength: 342),
-        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, scroll: true, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, scroll: true, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, scroll: true, colCount: 1, lineLength: 80 * iowanWidth),
+        // Two columns of the optimal line length need 2 × (45 × 8.89 + 2 × 30)
+        // = 920.31pt, and the maximal line length is 70 × 8.89 = 622.46.
+        DeviceLayout(name: "below the 2 columns threshold", width: 920, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "at the 2 columns threshold", width: 921, colCount: 2, lineLength: 400.5),
+        // The optimal line length is 30 characters on iPhone.
+        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, userInterfaceIdiom: .phone, colCount: 1, lineLength: 342),
+        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, userInterfaceIdiom: .phone, colCount: 2, lineLength: 313),
+        DeviceLayout(name: "iPhone Duo unfolded landscape", width: 951, safeArea: 84, userInterfaceIdiom: .phone, colCount: 2, lineLength: 307.5),
+        DeviceLayout(name: "iPad mini portrait", width: 744, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad mini landscape", width: 1133, colCount: 2, lineLength: 506.5),
+        DeviceLayout(name: "iPad Air 11-inch portrait", width: 820, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, colCount: 2, lineLength: 530),
+        DeviceLayout(name: "iPad Pro 11-inch landscape", width: 1210, colCount: 2, lineLength: 545),
+        DeviceLayout(name: "iPad Air 13-inch landscape", width: 1366, colCount: 2, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Pro 13-inch portrait", width: 1032, colCount: 2, lineLength: 456),
+        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, colCount: 2, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, scroll: true, userInterfaceIdiom: .phone, colCount: 1, lineLength: 342),
+        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, scroll: true, userInterfaceIdiom: .phone, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, scroll: true, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, scroll: true, colCount: 1, lineLength: 70 * iowanWidth),
     ])
     func defaultLayout(device: DeviceLayout) {
         let layout = resolver.layout(
-            settings: defaultSettings(preferences: EPUBPreferences(scroll: device.scroll)),
+            settings: defaultSettings(preferences: EPUBPreferences(scroll: device.scroll), userInterfaceIdiom: device.userInterfaceIdiom),
             characterWidth: iowanWidth,
             viewportSize: CGSize(width: device.width, height: 800),
             insets: UIEdgeInsets(top: 0, left: device.safeArea, bottom: 0, right: device.safeArea)
@@ -435,7 +437,7 @@ struct LayoutResolverTests {
             viewportSize: CGSize(width: 820, height: 1180)
         )
 
-        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 80 * iowanWidth))
+        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 70 * iowanWidth))
     }
 
     @Test("the lines take all the available width with an infinite maximal line length", arguments: [false, true])
@@ -443,21 +445,23 @@ struct LayoutResolverTests {
         let layout = resolver.layout(
             settings: defaultSettings(preferences: EPUBPreferences(maximalLineLength: .infinity, scroll: scroll)),
             characterWidth: iowanWidth,
-            viewportSize: CGSize(width: 1180, height: 800)
+            viewportSize: CGSize(width: 900, height: 800)
         )
 
-        // 1180 - 2 × 30
-        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 1120))
+        // 900 - 2 × 30
+        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 840))
     }
 
     private func defaultSettings(
         preferences: EPUBPreferences = EPUBPreferences(),
-        defaults: EPUBDefaults = EPUBDefaults()
+        defaults: EPUBDefaults = EPUBDefaults(),
+        userInterfaceIdiom: UIUserInterfaceIdiom = .pad
     ) -> EPUBSettings {
         EPUBSettings(
             preferences: preferences,
             defaults: defaults,
-            metadata: Metadata(title: "Test")
+            metadata: Metadata(title: "Test"),
+            userInterfaceIdiom: userInterfaceIdiom
         )
     }
 
@@ -524,19 +528,19 @@ struct LayoutResolverTests {
     }
 
     @Test("the line lengths follow the width of a character, but not the margins", arguments: [
-        // Two columns of the optimal line length need 2 × (578 × scale + 2 × 30).
-        // At 80%: 1044.8pt.
-        CharacterWidthLayout(name: "80%, below the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 1044, colCount: 1, lineLength: 80 * iowanWidth * 0.8),
-        CharacterWidthLayout(name: "80%, above the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 1045, colCount: 2, lineLength: 462.5),
-        // At 120%: 1507.2pt.
-        CharacterWidthLayout(name: "120%, below the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1507, colCount: 1, lineLength: 80 * iowanWidth * 1.2),
-        CharacterWidthLayout(name: "120%, above the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1508, colCount: 2, lineLength: 694),
+        // Two columns of the optimal line length need 2 × (45 × 8.89 × scale
+        // + 2 × 30). At 80%: 760.25pt.
+        CharacterWidthLayout(name: "80%, below the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 760, colCount: 1, lineLength: 70 * iowanWidth * 0.8),
+        CharacterWidthLayout(name: "80%, above the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 761, colCount: 2, lineLength: 320.5),
+        // At 120%: 1080.37pt.
+        CharacterWidthLayout(name: "120%, below the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1080, colCount: 1, lineLength: 70 * iowanWidth * 1.2),
+        CharacterWidthLayout(name: "120%, above the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1081, colCount: 2, lineLength: 480.5),
         // The margins stay 30pt.
         CharacterWidthLayout(name: "150%, iPhone 17 Pro portrait", characterWidth: iowanWidth * 1.5, width: 402, colCount: 1, lineLength: 342),
         CharacterWidthLayout(name: "200%, iPad mini landscape", characterWidth: iowanWidth * 2, width: 1133, colCount: 1, lineLength: 1073),
         CharacterWidthLayout(name: "200%, iPad mini landscape", characterWidth: iowanWidth * 2, width: 1133, scroll: true, colCount: 1, lineLength: 1073),
         // The maximal line length limits the scrolled lines.
-        CharacterWidthLayout(name: "150%, iPad Air 13-inch landscape", characterWidth: iowanWidth * 1.5, width: 1366, scroll: true, colCount: 1, lineLength: 80 * iowanWidth * 1.5),
+        CharacterWidthLayout(name: "150%, iPad Air 13-inch landscape", characterWidth: iowanWidth * 1.5, width: 1366, scroll: true, colCount: 1, lineLength: 70 * iowanWidth * 1.5),
     ])
     func characterWidthLayout(_ test: CharacterWidthLayout) {
         let layout = resolver.layout(
@@ -549,12 +553,12 @@ struct LayoutResolverTests {
     }
 
     /// Two columns of (1000 - 4 × 30) / 2 = 440pt are requested, with the
-    /// default minimal line length of 40 characters.
+    /// default minimal line length of 30 characters.
     @Test("the minimal line length of the requested columns follows the width of a character", arguments: [
-        // 40 × 8.89 × 1.2 = 426.8pt.
-        CharacterWidthLayout(name: "120%", characterWidth: iowanWidth * 1.2, width: 1000, colCount: 2, lineLength: 440),
-        // 40 × 8.89 × 1.25 = 444.6pt, one column of 1000 - 2 × 30 = 940pt.
-        CharacterWidthLayout(name: "125%", characterWidth: iowanWidth * 1.25, width: 1000, colCount: 1, lineLength: 940),
+        // 30 × 8.89 × 1.6 = 426.8pt.
+        CharacterWidthLayout(name: "160%", characterWidth: iowanWidth * 1.6, width: 1000, colCount: 2, lineLength: 440),
+        // 30 × 8.89 × 1.65 = 440.17pt, one column of 1000 - 2 × 30 = 940pt.
+        CharacterWidthLayout(name: "165%", characterWidth: iowanWidth * 1.65, width: 1000, colCount: 1, lineLength: 940),
     ])
     func characterWidthMinimalLineLength(_ test: CharacterWidthLayout) {
         let layout = resolver.layout(
@@ -568,12 +572,12 @@ struct LayoutResolverTests {
         expectLayout(layout, .init(colCount: test.colCount, lineLength: test.lineLength))
     }
 
-    /// One column is requested, with the default maximal line length of 80
+    /// One column is requested, with the default maximal line length of 70
     /// characters.
     @Test("the maximal line length of the requested columns follows the width of a character", arguments: [
-        CharacterWidthLayout(name: "50%", characterWidth: iowanWidth * 0.5, width: 1366, colCount: 1, lineLength: 80 * iowanWidth * 0.5),
-        // 80 × 8.89 × 2 = 1422.8pt is longer than 1366 - 2 × 30.
-        CharacterWidthLayout(name: "200%", characterWidth: iowanWidth * 2, width: 1366, colCount: 1, lineLength: 1306),
+        CharacterWidthLayout(name: "50%", characterWidth: iowanWidth * 0.5, width: 1366, colCount: 1, lineLength: 70 * iowanWidth * 0.5),
+        // 70 × 8.89 × 2.5 = 1556.15pt is longer than 1366 - 2 × 30.
+        CharacterWidthLayout(name: "250%", characterWidth: iowanWidth * 2.5, width: 1366, colCount: 1, lineLength: 1306),
     ])
     func characterWidthMaximalLineLength(_ test: CharacterWidthLayout) {
         let layout = resolver.layout(
@@ -617,8 +621,8 @@ struct LayoutResolverTests {
             viewportSize: CGSize(width: 820, height: 1180)
         )
 
-        // 80 × 8.89 × 1.5 = 1067.08, below 1180 - 2 × 30
-        expectLayout(layout, .init(colCount: 1, lineLength: 80 * iowanWidth * 1.5))
+        // 70 × 8.89 × 1.5 = 933.69, below 1180 - 2 × 30
+        expectLayout(layout, .init(colCount: 1, lineLength: 70 * iowanWidth * 1.5))
     }
 
     /// Layout with the default line lengths, with large margins or line

@@ -35,7 +35,7 @@ All notable changes to this project will be documented in this file. Take a look
     * `pageMargins` is now a factor applied to the minimal margins on each side of the lines.
 * The EPUB navigator now adapts the number of columns and the length of the lines to the screen size and the font:
     * The lines are limited to a maximal length by default. Set `maximalLineLength` to `.infinity` to let them take all the available width.
-    * When you request several columns with `columnCount`, fewer columns are displayed if the lines would be shorter than 40 characters. Set `minimalLineLength` to `0` to always display the requested number of columns.
+    * When you request several columns with `columnCount`, fewer columns are displayed if the lines would be shorter than 30 characters (20 on iPhone). Set `minimalLineLength` to `0` to always display the requested number of columns.
     * In automatic mode (`columnCount = nil`), as many columns as the screen can hold are displayed, instead of at most two.
     * The line lengths follow the font, its size, weight, width and letter spacing, so a larger font displays fewer columns with about the same number of characters per line.
 * Removed the OpenDyslexic, AccessibleDfA and iA Writer Duospace fonts bundled with the toolkit, [see the migration guide](docs/Migration%20Guide.md#bundled-fonts).

@@ -85,30 +85,34 @@ import UIKit
         }
     }
 
-    /// An iPad Air 13-inch in landscape gets two columns only up to a 100%
-    /// font size, and the lines are limited by the maximal line length of 80
-    /// characters, whose width follows the font size. A font size of 0 is
-    /// laid out like 100%.
+    /// An iPad Air 11-inch in landscape gets two columns up to a 120% font
+    /// size, then one column whose lines are limited by the maximal line
+    /// length of 70 characters, whose width follows the font size. A font
+    /// size of 0 is laid out like 100%.
     @Test("the layout follows the font size", arguments: [
-        ResolvedLayout(name: "0%", preferences: EPUBPreferences(fontSize: 0), colCount: 2, lineLength: 623),
-        ResolvedLayout(name: "80%", preferences: EPUBPreferences(fontSize: 0.8), colCount: 2, lineLength: 80 * measuredIowanWidth * 0.8),
-        ResolvedLayout(name: "100%", preferences: EPUBPreferences(fontSize: 1.0), colCount: 2, lineLength: 623),
-        ResolvedLayout(name: "120%", preferences: EPUBPreferences(fontSize: 1.2), colCount: 1, lineLength: 80 * measuredIowanWidth * 1.2),
+        ResolvedLayout(name: "0%", preferences: EPUBPreferences(fontSize: 0), colCount: 2, lineLength: 530),
+        ResolvedLayout(name: "100%", preferences: EPUBPreferences(fontSize: 1.0), colCount: 2, lineLength: 530),
+        ResolvedLayout(name: "120%", preferences: EPUBPreferences(fontSize: 1.2), colCount: 2, lineLength: 530),
+        ResolvedLayout(name: "140%", preferences: EPUBPreferences(fontSize: 1.4), colCount: 1, lineLength: 70 * measuredIowanWidth * 1.4),
+        ResolvedLayout(name: "160%", preferences: EPUBPreferences(fontSize: 1.6), colCount: 1, lineLength: 70 * measuredIowanWidth * 1.6),
     ])
     func layoutFollowsFontSize(_ example: ResolvedLayout) throws {
-        try example.expectLayout(in: CGSize(width: 1366, height: 1024))
+        try example.expectLayout(in: CGSize(width: 1180, height: 820))
     }
 
     /// Two columns requested on an iPad Air 11-inch in portrait, with
     /// 350pt lines.
     @Test("the line lengths are counted in characters, and 0 and .infinity remove the limits", arguments: [
-        // Below the default minimum of 40 characters (40 × measuredIowanWidth
-        // = 355.94pt), one column limited by the default maximum of 80
-        // characters.
-        ResolvedLayout(name: "the default limits", preferences: EPUBPreferences(columnCount: 2), colCount: 1, lineLength: 80 * measuredIowanWidth),
-        ResolvedLayout(name: "a lower minimum", preferences: EPUBPreferences(columnCount: 2, minimalLineLength: 39), colCount: 2, lineLength: 350),
-        ResolvedLayout(name: "no minimum", preferences: EPUBPreferences(columnCount: 2, minimalLineLength: 0), colCount: 2, lineLength: 350),
-        ResolvedLayout(name: "no maximum", preferences: EPUBPreferences(columnCount: 2, maximalLineLength: .infinity), colCount: 1, lineLength: 760),
+        // Above the default minimum of 30 characters (30 × measuredIowanWidth
+        // = 266.96pt).
+        ResolvedLayout(name: "the default limits", preferences: EPUBPreferences(columnCount: 2), colCount: 2, lineLength: 350),
+        // Below a minimum of 40 characters (355.94pt), one column limited by
+        // the default maximum of 70 characters.
+        ResolvedLayout(name: "a higher minimum", preferences: EPUBPreferences(columnCount: 2, minimalLineLength: 40), colCount: 1, lineLength: 70 * measuredIowanWidth),
+        ResolvedLayout(name: "a minimum just below the lines", preferences: EPUBPreferences(columnCount: 2, minimalLineLength: 39), colCount: 2, lineLength: 350),
+        // The default minimum is 427.13pt at a 160% font size.
+        ResolvedLayout(name: "no minimum", preferences: EPUBPreferences(columnCount: 2, fontSize: 1.6, minimalLineLength: 0), colCount: 2, lineLength: 350),
+        ResolvedLayout(name: "no maximum", preferences: EPUBPreferences(columnCount: 2, maximalLineLength: .infinity, minimalLineLength: 40), colCount: 1, lineLength: 760),
     ])
     func lineLengthsInCharacters(_ example: ResolvedLayout) throws {
         try example.expectLayout(in: CGSize(width: 820, height: 1180))
@@ -142,12 +146,12 @@ import UIKit
         let viewModel = makeViewModel(preferences: EPUBPreferences())
         viewModel.delegate = delegate
         viewModel.viewDidLayout(
-            size: CGSize(width: 1366, height: 1024),
+            size: CGSize(width: 1180, height: 820),
             reflowableContentInset: .zero
         )
         #expect(viewModel.resolvedLayout?.colCount == 2)
 
-        viewModel.submitPreferences(EPUBPreferences(fontSize: 1.2))
+        viewModel.submitPreferences(EPUBPreferences(fontSize: 1.4))
         #expect(viewModel.resolvedLayout?.colCount == 1)
         #expect(delegate.scripts.count == 2)
         #expect(delegate.scripts.last?.contains(#""--USER__colCount":"1""#) == true)
