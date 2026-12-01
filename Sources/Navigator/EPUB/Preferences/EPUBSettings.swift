@@ -210,11 +210,11 @@ public struct EPUBSettings: ConfigurableSettings, Sendable {
         let letterSpacing = preferences.letterSpacing ?? defaults.letterSpacing
         let ligatures = preferences.ligatures ?? defaults.ligatures
         let lineHeight = preferences.lineHeight ?? defaults.lineHeight
-        let maximalLineLength = preferences.maximalLineLength?.positiveOrNil ?? defaults.maximalLineLength ?? Self.fallbackMaximalLineLength
-        let minimalLineLength = preferences.minimalLineLength?.nonNegativeOrNil ?? defaults.minimalLineLength ?? Self.fallbackMinimalLineLength(for: userInterfaceIdiom)
+        let maximalLineLength = preferences.maximalLineLength?.positiveOrNil ?? defaults.maximalLineLength?.positiveOrNil ?? Self.fallbackMaximalLineLength
+        let minimalLineLength = preferences.minimalLineLength?.nonNegativeOrNil ?? defaults.minimalLineLength?.nonNegativeOrNil ?? Self.fallbackMinimalLineLength(for: userInterfaceIdiom)
         let noRuby = preferences.noRuby ?? defaults.noRuby ?? false
         let offsetFirstPage = preferences.offsetFirstPage ?? defaults.offsetFirstPage
-        let optimalLineLength = preferences.optimalLineLength?.positiveOrNil ?? defaults.optimalLineLength ?? Self.fallbackOptimalLineLength(for: userInterfaceIdiom)
+        let optimalLineLength = preferences.optimalLineLength?.positiveOrNil ?? defaults.optimalLineLength?.positiveOrNil ?? Self.fallbackOptimalLineLength(for: userInterfaceIdiom)
         let pageMargins = preferences.pageMargins ?? defaults.pageMargins ?? 1.0
         let paragraphIndent = preferences.paragraphIndent ?? defaults.paragraphIndent
         let paragraphSpacing = preferences.paragraphSpacing ?? defaults.paragraphSpacing

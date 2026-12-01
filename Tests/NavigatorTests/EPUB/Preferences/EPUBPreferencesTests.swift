@@ -608,8 +608,12 @@ enum EPUBPreferencesTests {
             Limit(\.wordSpacing, "wordSpacing", 0.3, "0.3"),
         ]
 
-        @Test("the settings limit the defaults set after their initialization", arguments: [-1, .nan])
-        func defaultsSetAfterInit(minimalLineLength: Double) {
+        /// The line lengths fall back on the ones of the device.
+        @Test("the settings limit the defaults set after their initialization", arguments: [-1, .nan], [
+            LineLength.Fallback(name: "iPad", userInterfaceIdiom: .pad, optimal: 40, minimal: 30, maximal: 70),
+            LineLength.Fallback(name: "iPhone", userInterfaceIdiom: .phone, optimal: 30, minimal: 20, maximal: 70),
+        ])
+        func defaultsSetAfterInit(minimalLineLength: Double, fallback: LineLength.Fallback) {
             var defaults = EPUBDefaults()
             defaults.columnCount = 0
             defaults.fontSize = -1
@@ -623,15 +627,15 @@ enum EPUBPreferencesTests {
             defaults.paragraphSpacing = -1
             defaults.wordSpacing = -1
 
-            let settings = settings(defaults: defaults)
+            let settings = settings(defaults: defaults, userInterfaceIdiom: fallback.userInterfaceIdiom)
             #expect(settings.columnCount == nil)
             #expect(settings.fontSize == 1.0)
             #expect(settings.fontWeight == 2.5)
             #expect(settings.fontWidth == 0.5)
             #expect(settings.letterSpacing == 0)
-            #expect(settings.maximalLineLength == 70)
-            #expect(settings.minimalLineLength == 30)
-            #expect(settings.optimalLineLength == 40)
+            #expect(settings.maximalLineLength == fallback.maximal)
+            #expect(settings.minimalLineLength == fallback.minimal)
+            #expect(settings.optimalLineLength == fallback.optimal)
             #expect(settings.pageMargins == 0)
             #expect(settings.paragraphSpacing == 0)
             #expect(settings.wordSpacing == 0)
