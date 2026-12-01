@@ -32,6 +32,48 @@ extension ReadiumCSS {
 }
 
 extension ReadiumCSS {
+    /// Returns the `zoom` Readium CSS applies on `body` to scale the text
+    /// with the `fontSize` setting, on the given device.
+    ///
+    /// The `zoom` also scales the lengths in px and rem, such as the line
+    /// length and the letter spacing. With the iOS patch (iPhone), the text
+    /// is scaled with `-webkit-text-size-adjust` instead, and the `zoom` is
+    /// `1`.
+    static func bodyZoom(fontSize: Double, userInterfaceIdiom: UIUserInterfaceIdiom) -> Double {
+        usesIOSPatch(userInterfaceIdiom) ? 1 : fontSize
+    }
+
+    /// Returns the CSS `font-weight` of the `fontWeight` setting, or `nil`
+    /// when it is unset or not a number.
+    static func fontWeight(_ fontWeight: Double?) -> Int? {
+        fontWeight
+            .map { Double(CSSStandardFontWeight.normal.rawValue) * $0 }
+            .takeIf { !$0.isNaN }
+            .map { Int($0.clamped(to: 1 ... 1000).rounded()) }
+    }
+
+    /// Returns the font families of the CSS `font-family` stack for
+    /// `fontFamily`, followed by the alternates of its declaration.
+    static func resolveFontStack(
+        of fontFamily: FontFamily,
+        declarations: [AnyHTMLFontFamilyDeclaration]
+    ) -> [String] {
+        var fonts: [String] = [fontFamily.rawValue]
+
+        let alternates = declarations
+            .first { $0.fontFamily == fontFamily }?
+            .alternates ?? []
+
+        fonts.append(contentsOf: alternates.flatMap { resolveFontStack(of: $0, declarations: declarations) })
+
+        return fonts
+    }
+
+    /// Whether the iOS patch of Readium CSS applies on the given device.
+    private static func usesIOSPatch(_ userInterfaceIdiom: UIUserInterfaceIdiom) -> Bool {
+        userInterfaceIdiom == .phone
+    }
+
     mutating func update(
         with settings: EPUBSettings,
         userInterfaceIdiom: UIUserInterfaceIdiom,
@@ -42,11 +84,11 @@ extension ReadiumCSS {
         // See https://github.com/readium/css/issues/183
         rsProperties = CSSRSProperties(noOverflow: true)
 
-        // Readium CSS applies `--USER__fontSize` with a `zoom` on `body`,
-        // which also scales the line length in px set below. It is divided by
-        // this `zoom` to compensate it, as the resolved line length already
-        // follows the font size, with the same factor (see `LayoutResolver`).
-        var bodyZoom = settings.fontSize
+        // The `zoom` on `body` also scales the line length in px set below.
+        // It is divided by this `zoom` to compensate it, as the resolved line
+        // length already includes it, through the width of a character (see
+        // `EPUBNavigatorViewModel.characterWidth(with:)`).
+        let bodyZoom = Self.bodyZoom(fontSize: settings.fontSize, userInterfaceIdiom: userInterfaceIdiom)
 
         // Applies the WebKit patch matching the device:
         // - iOSPatch on iPhone. The text is then scaled with
@@ -58,11 +100,8 @@ extension ReadiumCSS {
         // - Nothing for a Mac Catalyst app optimized for the Mac.
         //
         // See https://github.com/readium/css/issues/189
-        let iOSPatch = userInterfaceIdiom == .phone
+        let iOSPatch = Self.usesIOSPatch(userInterfaceIdiom)
         let iPadOSPatch = userInterfaceIdiom == .pad
-        if iOSPatch {
-            bodyZoom = 1
-        }
 
         // The margins around the lines come from the resolved `lineLength`,
         // so `--RS__pageGutter` is not set: `body` is `border-box`, so the
@@ -90,12 +129,9 @@ extension ReadiumCSS {
             backgroundColor: settings.backgroundColor.map { CSSIntColor($0.rawValue) },
             linkColor: settings.linkColor.map { CSSIntColor($0.rawValue) },
             visitedColor: settings.visitedColor.map { CSSIntColor($0.rawValue) },
-            fontFamily: settings.fontFamily.map(resolveFontStack),
+            fontFamily: settings.fontFamily.map { Self.resolveFontStack(of: $0, declarations: fontFamilyDeclarations) },
             fontSize: CSSPercentLength(settings.fontSize),
-            fontWeight: settings.fontWeight
-                .map { Double(CSSStandardFontWeight.normal.rawValue) * $0 }
-                .takeIf { !$0.isNaN }
-                .map { Int($0.clamped(to: 1 ... 1000).rounded()) },
+            fontWeight: Self.fontWeight(settings.fontWeight),
             fontWidth: settings.fontWidth.map { CSSPercentLength($0) },
             textAlign: {
                 switch settings.textAlign {
@@ -118,18 +154,6 @@ extension ReadiumCSS {
             iOSPatch: iOSPatch,
             iPadOSPatch: iPadOSPatch
         )
-    }
-
-    func resolveFontStack(of fontFamily: FontFamily) -> [String] {
-        var fonts: [String] = [fontFamily.rawValue]
-
-        let alternates = fontFamilyDeclarations
-            .first { $0.fontFamily == fontFamily }?
-            .alternates ?? []
-
-        fonts.append(contentsOf: alternates.flatMap(resolveFontStack))
-
-        return fonts
     }
 }
 

@@ -129,14 +129,20 @@ If you customized the Readium CSS reading system properties, use the EPUB prefer
 
 #### Line length and page margins
 
-The EPUB navigator now computes the number of columns and the line length of reflowable resources from the viewport size, the font size and the new `optimalLineLength`, `minimalLineLength` and `maximalLineLength` preferences. `pageMargins` is now a factor applied to the minimal margins on each side of the lines, which are larger when the line length is limited. See [the Preferences guide](Guides/Navigator/Preferences.md#line-length-and-margins) for details.
+The EPUB navigator now computes the number of columns and the line length of reflowable resources from the viewport size, the font and the new `optimalLineLength`, `minimalLineLength` and `maximalLineLength` preferences. They are numbers of characters per line, measured in the selected font: `65`, `40` and `80` by default. `pageMargins` is now a factor applied to the minimal margins on each side of the lines, which are larger when the line length is limited. See [the Preferences guide](Guides/Navigator/Preferences.md#line-length-and-margins) for details.
 
-By default, the lines are now limited to a maximal length, so wide screens display two columns or larger margins. To let the lines take all the available width when you don't set the `maximalLineLength` preference, set its default value to `.infinity`:
+By default, the lines are now limited to a maximal length, so wide screens display more columns or larger margins. They also have a minimal length, so fewer columns than the requested `columnCount` are displayed when the lines would be shorter than 40 characters. To let the lines take all the available width when you don't set the `maximalLineLength` preference, set its default value to `.infinity`. To always display the requested number of columns, set the default value of `minimalLineLength` to `0`:
 
 ```swift
 let navigator = try EPUBNavigatorViewController(
     publication: publication,
-    config: .init(defaults: EPUBDefaults(maximalLineLength: .infinity))
+    initialLocation: locator,
+    config: .init(
+        defaults: EPUBDefaults(
+            maximalLineLength: .infinity,
+            minimalLineLength: 0
+        )
+    )
 )
 ```
 

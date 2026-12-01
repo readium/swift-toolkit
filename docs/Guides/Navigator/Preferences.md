@@ -281,16 +281,31 @@ The [Test App](../../../TestApp/Sources/Reader/Common/Preferences/UserPreference
 
 ### Line length and margins
 
-The EPUB Navigator chooses the number of columns and the length of the lines from the viewport size and the font size, to keep the lines comfortable to read. A larger font displays fewer columns, with about the same number of characters per line. In automatic mode (`columnCount` is `nil`), the Navigator displays as many columns as the viewport can hold. On foldable devices, it displays one column on each side of the hinge.
+The EPUB Navigator chooses the number of columns and the length of the lines from the viewport size and the font, to keep the lines comfortable to read. A larger or wider font displays fewer columns, with about the same number of characters per line. In automatic mode (`columnCount` is `nil`), the Navigator displays as many columns as the viewport can hold. On foldable devices, it displays one column on each side of the hinge.
 
-You can adjust this layout with the following preferences. The line length preferences are factors of reference lengths chosen by the Navigator, so `1.0` keeps the reference length.
+You can adjust this layout with the following preferences. The line lengths are numbers of characters per line. This is an approximate count: depending on the font and the text, a line can hold a few more or fewer characters.
 
-* `optimalLineLength` is the target line length used to choose the number of columns, in automatic mode. Increase it to display fewer and wider columns.
-* `maximalLineLength` limits the length of the lines, in both scroll and paginated modes. The remaining space is added to the margins. It is `1.0` by default. To let the lines take all the available width, set it to `.infinity`, in the preferences or in the `EPUBDefaults`.
-* `minimalLineLength` prevents the lines from becoming too short when you request several columns with `columnCount`: fewer columns are displayed if the lines would be shorter. When `nil` (the default), the requested number of columns is always displayed. Set it to `0` to remove a minimum set in the `EPUBDefaults`.
+* `optimalLineLength` is the target line length used to choose the number of columns, in automatic mode. It is `65` characters by default. Increase it to display fewer and wider columns.
+* `maximalLineLength` limits the length of the lines, in both scroll and paginated modes. The remaining space is added to the margins. It is `80` characters by default. To let the lines take all the available width, set it to `.infinity`.
+* `minimalLineLength` prevents the lines from becoming too short when you request several columns with `columnCount`: fewer columns are displayed if the lines would be shorter. It is `40` characters by default. Set it to `0` to always display the requested number of columns.
 * `pageMargins` scales the minimal margins on each side of the lines. The margins are larger when the line length is limited, and never smaller than the content insets at the ends of the lines. By default, they are the window's safe area insets, and with vertical text at least `EPUBNavigatorViewController.Configuration.contentInset`. Customize them with `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`.
 
 With vertical text, the line length is the height of the lines, and the margins are at the top and bottom.
+
+The Navigator falls back on these default counts when neither the preferences nor the `EPUBDefaults` set the line lengths. You can set `.infinity` and `0` in either, and a preference overrides the default. For example, to let the lines take all the available width and always display the requested number of columns, unless the user chooses otherwise:
+
+```swift
+let navigator = try EPUBNavigatorViewController(
+    publication: publication,
+    initialLocation: locator,
+    config: .init(
+        defaults: EPUBDefaults(
+            maximalLineLength: .infinity,
+            minimalLineLength: 0
+        )
+    )
+)
+```
 
 ### Colors and themes
 
@@ -448,7 +463,7 @@ The following settings are `nil` when they are unset in both the preferences and
 * `visitedColor`
 * `wordSpacing`
 
-`columnCount`, `darkenImages`, `minimalLineLength` and `offsetFirstPage` are `nil` when unset too, but `nil` has its own meaning: an automatic number of columns, no darkening, no minimal line length and an automatic offset from the publication.
+`columnCount`, `darkenImages` and `offsetFirstPage` are `nil` when unset too, but `nil` has its own meaning: an automatic number of columns, no darkening and an automatic offset from the publication.
 
 ### PDF
 

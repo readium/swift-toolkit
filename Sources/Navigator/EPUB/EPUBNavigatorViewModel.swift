@@ -49,10 +49,13 @@ enum EPUBScriptScope {
     /// applicable settings.
     private let layouts: EPUBLayouts
 
+    /// - Parameter userInterfaceIdiom: Device used to choose the WebKit
+    ///   patch of Readium CSS.
     convenience init(
         publication: Publication,
         readingOrder: ReadingOrder,
-        config: EPUBNavigatorViewController.Configuration
+        config: EPUBNavigatorViewController.Configuration,
+        userInterfaceIdiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom
     ) {
         let assetsDirectory = Bundle.module.resourceURL!.fileURL!
             .appendingPath("Assets/Static", isDirectory: true)
@@ -69,7 +72,8 @@ enum EPUBScriptScope {
             config: config,
             server: server,
             assetsBaseURL: assetsBaseURL,
-            formatSniffer: formatSniffer
+            formatSniffer: formatSniffer,
+            userInterfaceIdiom: userInterfaceIdiom
         )
 
         if let url = publication.baseURL {
@@ -91,9 +95,11 @@ enum EPUBScriptScope {
         config: EPUBNavigatorViewController.Configuration,
         server: WebViewServer,
         assetsBaseURL: any AbsoluteURL,
-        formatSniffer: FormatSniffer
+        formatSniffer: FormatSniffer,
+        userInterfaceIdiom: UIUserInterfaceIdiom
     ) {
         self.publication = publication
+        self.userInterfaceIdiom = userInterfaceIdiom
         self.readingOrder = EPUBReadingOrder(
             readingOrder: readingOrder,
             preferredVariant: config.preferredResourceVariant
@@ -111,6 +117,7 @@ enum EPUBScriptScope {
         self.assetsBaseURL = assetsBaseURL
         self.formatSniffer = formatSniffer
         servedFonts = server.serve(config.fontFamilyDeclarations)
+        characterWidthResolver = CharacterWidthResolver(fontFamilyDeclarations: config.fontFamilyDeclarations)
 
         preferences = config.preferences
         settings = EPUBSettings(
@@ -340,7 +347,7 @@ enum EPUBScriptScope {
     private let servedFonts: [FileURL: AbsoluteURL]
 
     /// Device used to choose the WebKit patch of Readium CSS.
-    private let userInterfaceIdiom = UIDevice.current.userInterfaceIdiom
+    private let userInterfaceIdiom: UIUserInterfaceIdiom
 
     func injectReadiumCSS<HREF: URLConvertible>(in resource: Resource, at href: HREF) -> Resource {
         guard
@@ -372,12 +379,32 @@ enum EPUBScriptScope {
     /// Layout of the current CSS, resolved from the view size.
     private(set) var resolvedLayout: LayoutResolver.Layout?
 
+    private let characterWidthResolver: CharacterWidthResolver
+
+    /// Width of one character of the line lengths, in points, as rendered
+    /// with the letter spacing.
+    private func characterWidth(with settings: EPUBSettings) -> Double {
+        characterWidthResolver.characterWidth(
+            in: CharacterWidthResolver.Font(
+                family: settings.fontFamily,
+                fontWeight: settings.fontWeight,
+                fontWidth: settings.fontWidth,
+                fontSize: settings.fontSize
+            ),
+            // The letter spacing is ignored by the stylesheets where the
+            // setting doesn't apply.
+            letterSpacing: settings.isApplicable(\.letterSpacing) ? settings.letterSpacing : nil,
+            bodyZoom: ReadiumCSS.bodyZoom(fontSize: settings.fontSize, userInterfaceIdiom: userInterfaceIdiom),
+            isCJK: settings.cssLayout.stylesheets.isCJK
+        )
+    }
+
     private func resolveLayout(with settings: EPUBSettings) -> LayoutResolver.Layout? {
         viewSize.flatMap { size -> LayoutResolver.Layout? in
             guard size.width > 0, size.height > 0 else { return nil }
             return layoutResolver.layout(
                 settings: settings,
-                fontScale: settings.fontSize,
+                characterWidth: characterWidth(with: settings),
                 viewportSize: size,
                 insets: reflowableContentInset,
                 hingeWidth: hingeWidth
