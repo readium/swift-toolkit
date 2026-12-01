@@ -23,10 +23,19 @@ public struct DocumentTypes: Sendable {
     /// Supported UTIs.
     public let supportedUTIs: [String]
 
-    /// Supported UTTypes.
+    /// Supported UTTypes, to use for example with a document picker.
+    ///
+    /// Besides the declared ``supportedUTIs``, this includes the types the
+    /// system can assign to files with one of the ``supportedFileExtensions``.
+    /// Another app can export its own type for an extension such as `cbz`,
+    /// which then wins over the type imported in the `Info.plist`.
     @available(iOS 14.0, *)
     public var supportedUTTypes: [UTType] {
-        supportedUTIs.compactMap { UTType($0) }
+        let declaredTypes = supportedUTIs.compactMap { UTType($0) }
+        let extensionTypes = supportedFileExtensions.flatMap {
+            UTType.types(tag: $0, tagClass: .filenameExtension, conformingTo: .data)
+        }
+        return (declaredTypes + extensionTypes).removingDuplicates()
     }
 
     /// Supported document media types.
