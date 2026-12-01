@@ -38,7 +38,6 @@ All notable changes to this project will be documented in this file. Take a look
     * When you request several columns with `columnCount`, fewer columns are displayed if the lines would be shorter than 40 characters. Set `minimalLineLength` to `0` to always display the requested number of columns.
     * In automatic mode (`columnCount = nil`), as many columns as the screen can hold are displayed, instead of at most two.
     * The line lengths follow the font, its size, weight, width and letter spacing, so a larger font displays fewer columns with about the same number of characters per line.
-    * On foldable devices, one column is displayed on each side of the hinge.
 * Removed the OpenDyslexic, AccessibleDfA and iA Writer Duospace fonts bundled with the toolkit, [see the migration guide](docs/Migration%20Guide.md#bundled-fonts).
 * SVG documents in the reading order of an EPUB are now rendered as fixed-layout pages, even in a reflowable publication.
 * The `letterSpacing` EPUB preference is no longer halved: `1.0` is now `1rem` instead of `0.5rem`, like in the other Readium toolkits, [see the migration guide](docs/Migration%20Guide.md#other-preference-changes).

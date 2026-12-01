@@ -402,6 +402,7 @@ struct LayoutResolverTests {
         DeviceLayout(name: "at the 2 columns threshold", width: 1276, colCount: 2, lineLength: 578),
         DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, colCount: 1, lineLength: 342),
         DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, colCount: 1, lineLength: 80 * iowanWidth),
+        DeviceLayout(name: "iPhone Duo unfolded landscape", width: 951, safeArea: 84, colCount: 1, lineLength: 80 * iowanWidth),
         DeviceLayout(name: "iPad mini portrait", width: 744, colCount: 1, lineLength: 684),
         DeviceLayout(name: "iPad mini landscape", width: 1133, colCount: 1, lineLength: 80 * iowanWidth),
         DeviceLayout(name: "iPad Air 11-inch portrait", width: 820, colCount: 1, lineLength: 80 * iowanWidth),
@@ -620,173 +621,6 @@ struct LayoutResolverTests {
         expectLayout(layout, .init(colCount: 1, lineLength: 80 * iowanWidth * 1.5))
     }
 
-    /// Layout with the default line lengths around the vertical hinge of an
-    /// iPhone Duo unfolded in landscape (951 x 669pt, 40pt band).
-    @Suite("With a vertical hinge") struct Hinge {
-        let resolver = LayoutResolver()
-
-        struct HingeLayout: Sendable, CustomTestStringConvertible {
-            let name: String
-            var scroll: Bool = false
-            var verticalText: Bool = false
-            var columnCount: Int?
-            /// No minimum by default, to show the layout of the requested
-            /// columns.
-            var minimalLineLength: Double = 0
-            var pageMargins: Double = 1.0
-            var characterWidth: Double = iowanWidth
-            var width: Double = 951
-            var hingeWidth: Double? = 40
-            let expected: LayoutResolver.Layout
-
-            var testDescription: String {
-                name
-            }
-        }
-
-        @Test("each side of the hinge gets its own column, in auto mode only", arguments: [
-            // Each 475.5pt side holds one column: 475.5 - 2 × 30.
-            HingeLayout(name: "two columns", expected: .init(colCount: 2, lineLength: 415.5)),
-            HingeLayout(name: "one column without a hinge", hingeWidth: nil, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-            HingeLayout(name: "a hinge line without a band", hingeWidth: 0, expected: .init(colCount: 2, lineLength: 415.5)),
-            // The lines are shorter than the optimal one at 100% already.
-            HingeLayout(name: "a larger font", characterWidth: iowanWidth * 2, expected: .init(colCount: 2, lineLength: 415.5)),
-            HingeLayout(name: "a smaller font, limited by the maximal line length", characterWidth: iowanWidth * 0.5, expected: .init(colCount: 2, lineLength: 80 * iowanWidth * 0.5)),
-            // Without the hinge, 3 columns with the middle one on the hinge.
-            HingeLayout(name: "instead of three columns", characterWidth: iowanWidth * 0.4, expected: .init(colCount: 2, lineLength: 80 * iowanWidth * 0.4)),
-            // Without the hinge, 4 columns. The pagination scripts only fill
-            // the last screen with two columns per screen.
-            HingeLayout(name: "instead of four columns", characterWidth: iowanWidth * 0.3, expected: .init(colCount: 2, lineLength: 80 * iowanWidth * 0.3)),
-            // Margins of half the band, 20pt.
-            HingeLayout(name: "no page margins", pageMargins: 0, expected: .init(colCount: 2, lineLength: 435.5)),
-            HingeLayout(name: "larger page margins", pageMargins: 2, expected: .init(colCount: 2, lineLength: 355.5)),
-            // 48 × 8.89 = 426.8 is above 415.5, but it only applies to the
-            // requested columns.
-            HingeLayout(name: "a minimal line length", minimalLineLength: 48, expected: .init(colCount: 2, lineLength: 415.5)),
-            // 350 - 20 is below the 356pt minimal side width.
-            HingeLayout(name: "sides too narrow", width: 700, expected: .init(colCount: 1, lineLength: 640)),
-            // 376 - 20 is the 356pt minimal side width: 376 - 2 × 30.
-            HingeLayout(name: "sides at the minimal side width", width: 752, expected: .init(colCount: 2, lineLength: 316)),
-            // 375 - 20 is 1pt below the minimal side width: 750 - 2 × 30.
-            HingeLayout(name: "sides 1pt narrower than the minimal side width", width: 750, expected: .init(colCount: 1, lineLength: 690)),
-            HingeLayout(name: "already two columns", width: 1366, expected: .init(colCount: 2, lineLength: 623)),
-            HingeLayout(name: "one requested column", columnCount: 1, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-            HingeLayout(name: "three requested columns", columnCount: 3, expected: .init(colCount: 3, lineLength: 257)),
-            HingeLayout(name: "scroll mode", scroll: true, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-            // Not reachable, vertical text is always scrolled.
-            HingeLayout(name: "vertical text", verticalText: true, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-        ])
-        func layoutAroundHinge(_ test: HingeLayout) {
-            let layout = resolver.layout(
-                scroll: test.scroll,
-                verticalText: test.verticalText,
-                columnCount: test.columnCount,
-                optimalLineLength: 65,
-                minimalLineLength: test.minimalLineLength,
-                maximalLineLength: 80,
-                pageMargins: test.pageMargins,
-                characterWidth: test.characterWidth,
-                viewportSize: CGSize(width: test.width, height: 669),
-                hingeWidth: test.hingeWidth
-            )
-
-            expectLayout(layout, test.expected)
-        }
-
-        struct HingeMargins: Sendable, CustomTestStringConvertible {
-            let pageMargins: Double
-            let characterWidth: Double
-            let insets: UIEdgeInsets
-
-            var testDescription: String {
-                "page margins \(pageMargins), character width \(String(format: "%.2f", characterWidth)), insets \(insets.left) and \(insets.right)"
-            }
-        }
-
-        @Test("no text is on the hinge", arguments: [0.0, 0.5, 1.0, 2.0, 4.0].flatMap { pageMargins in
-            [iowanWidth * 0.5, iowanWidth, iowanWidth * 2].flatMap { characterWidth in
-                [UIEdgeInsets.zero, UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 84), UIEdgeInsets(top: 0, left: 62, bottom: 0, right: 62)].map { insets in
-                    HingeMargins(pageMargins: pageMargins, characterWidth: characterWidth, insets: insets)
-                }
-            }
-        })
-        func noTextOnHinge(_ test: HingeMargins) {
-            let layout = resolver.layout(
-                scroll: false,
-                verticalText: false,
-                columnCount: nil,
-                optimalLineLength: 65,
-                minimalLineLength: 0,
-                maximalLineLength: 80,
-                pageMargins: test.pageMargins,
-                characterWidth: test.characterWidth,
-                viewportSize: CGSize(width: 951, height: 669),
-                insets: test.insets,
-                hingeWidth: 40
-            )
-
-            #expect(layout.colCount == 2)
-            #expect(layout.lineLength > 0)
-            // The lines are centered in their column, half of the viewport.
-            let sideMargin = (951 / 2 - layout.lineLength) / 2
-            #expect(sideMargin >= 20)
-            #expect(sideMargin >= max(test.insets.left, test.insets.right))
-        }
-
-        struct Division: Sendable, CustomTestStringConvertible {
-            let name: String
-            var bounds = CGRect(x: 0, y: 0, width: 951, height: 669)
-            let divisions: [CGRect]
-            let expected: Double?
-
-            var testDescription: String {
-                name
-            }
-        }
-
-        @Test("only a full height division centered in the view is a hinge", arguments: [
-            Division(name: "unfolded in landscape", divisions: [CGRect(x: 455.5, y: 0, width: 40, height: 669)], expected: 40),
-            Division(name: "a hinge line without a band", divisions: [CGRect(x: 475.5, y: 0, width: 0, height: 669)], expected: 0),
-            Division(name: "centered within the tolerance", divisions: [CGRect(x: 457, y: 0, width: 40, height: 669)], expected: 40),
-            Division(name: "off center", divisions: [CGRect(x: 460, y: 0, width: 40, height: 669)], expected: nil),
-            Division(name: "folded", divisions: [], expected: nil),
-            Division(
-                name: "unfolded in portrait",
-                bounds: CGRect(x: 0, y: 0, width: 669, height: 951),
-                divisions: [CGRect(x: 0, y: 455.5, width: 669, height: 40)],
-                expected: nil
-            ),
-            Division(
-                name: "the landscape hinge in portrait bounds, during a rotation",
-                bounds: CGRect(x: 0, y: 0, width: 669, height: 951),
-                divisions: [CGRect(x: 455.5, y: 0, width: 40, height: 669)],
-                expected: nil
-            ),
-            Division(
-                name: "the portrait hinge in landscape bounds, during a rotation",
-                divisions: [CGRect(x: 0, y: 455.5, width: 669, height: 40)],
-                expected: nil
-            ),
-            Division(
-                name: "in a narrower window",
-                bounds: CGRect(x: 0, y: 0, width: 600, height: 669),
-                divisions: [CGRect(x: 455.5, y: 0, width: 40, height: 669)],
-                expected: nil
-            ),
-            Division(name: "not the full height", divisions: [CGRect(x: 455.5, y: 100, width: 40, height: 569)], expected: nil),
-            Division(name: "wider than half the view", divisions: [CGRect(x: 200, y: 0, width: 551, height: 669)], expected: nil),
-            Division(
-                name: "among other divisions",
-                divisions: [CGRect(x: 0, y: 300, width: 951, height: 40), CGRect(x: 455.5, y: 0, width: 40, height: 669)],
-                expected: 40
-            ),
-            Division(name: "an empty view", bounds: .zero, divisions: [.zero], expected: nil),
-        ])
-        func verticalHingeWidth(_ test: Division) {
-            #expect(LayoutResolver.verticalHingeWidth(divisions: test.divisions, in: test.bounds) == test.expected)
-        }
-    }
-
     /// Layout with the default line lengths, with large margins or line
     /// lengths.
     @Suite("With extreme settings") struct Extremes {
@@ -849,7 +683,6 @@ struct LayoutResolverTests {
             let name: String
             var scroll: Bool = false
             var columnCount: Int?
-            var hingeWidth: Double?
 
             var testDescription: String {
                 name
@@ -859,11 +692,10 @@ struct LayoutResolverTests {
         @Test("the lines fit in the viewport, and are only empty in a single column", arguments: [
             Mode(name: "scrolled", scroll: true),
             Mode(name: "auto"),
-            Mode(name: "auto around a hinge", hingeWidth: 40),
             Mode(name: "one requested column", columnCount: 1),
             Mode(name: "two requested columns", columnCount: 2),
             Mode(name: "three requested columns", columnCount: 3),
-        ], [1.0, 100, 390, 951, 2000])
+        ], [1.0, 100, 390, 2000])
         func linesFitInViewport(mode: Mode, width: Double) {
             // The bounds of the preferences editor, and safe area insets
             // larger than the margins. The viewport is square, so the lines
@@ -885,8 +717,7 @@ struct LayoutResolverTests {
                                     pageMargins: pageMargins,
                                     characterWidth: characterWidth,
                                     viewportSize: CGSize(width: width, height: width),
-                                    insets: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset),
-                                    hingeWidth: mode.hingeWidth
+                                    insets: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
                                 )
 
                                 let context: Comment = "verticalText: \(verticalText), pageMargins: \(pageMargins), characterWidth: \(characterWidth), lineLength: \(String(describing: lineLength)), inset: \(inset)"

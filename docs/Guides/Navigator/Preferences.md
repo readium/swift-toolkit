@@ -281,7 +281,7 @@ The [Test App](../../../TestApp/Sources/Reader/Common/Preferences/UserPreference
 
 ### Line length and margins
 
-The EPUB Navigator chooses the number of columns and the length of the lines from the viewport size and the font, to keep the lines comfortable to read. A larger or wider font displays fewer columns, with about the same number of characters per line. In automatic mode (`columnCount` is `nil`), the Navigator displays as many columns as the viewport can hold. On foldable devices, it displays one column on each side of the hinge.
+The EPUB Navigator chooses the number of columns and the length of the lines from the viewport size and the font, to keep the lines comfortable to read. A larger or wider font displays fewer columns, with about the same number of characters per line. In automatic mode (`columnCount` is `nil`), the Navigator displays as many columns as the viewport can hold.
 
 You can adjust this layout with the following preferences. The line lengths are numbers of characters per line. This is an approximate count: depending on the font and the text, a line can hold a few more or fewer characters.
 

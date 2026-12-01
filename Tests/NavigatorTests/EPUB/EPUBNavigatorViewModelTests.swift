@@ -47,15 +47,13 @@ import UIKit
         let size = CGSize(width: 400, height: 420)
         viewModel.viewDidLayout(
             size: size,
-            reflowableContentInset: initialInsets,
-            hingeWidth: nil
+            reflowableContentInset: initialInsets
         )
         #expect(delegate.scripts.count == 1)
 
         viewModel.viewDidLayout(
             size: size,
-            reflowableContentInset: test.reflowableContentInset,
-            hingeWidth: nil
+            reflowableContentInset: test.reflowableContentInset
         )
         #expect(delegate.scripts.count == (test.commits ? 2 : 1))
     }
@@ -80,7 +78,7 @@ import UIKit
                 config: EPUBNavigatorViewController.Configuration(preferences: preferences, fontFamilyDeclarations: fontFamilyDeclarations),
                 userInterfaceIdiom: userInterfaceIdiom
             )
-            viewModel.viewDidLayout(size: size, reflowableContentInset: .zero, hingeWidth: nil)
+            viewModel.viewDidLayout(size: size, reflowableContentInset: .zero)
             let layout = try #require(viewModel.resolvedLayout)
             #expect(layout.colCount == colCount)
             #expect(abs(layout.lineLength - lineLength) < 0.001)
@@ -145,8 +143,7 @@ import UIKit
         viewModel.delegate = delegate
         viewModel.viewDidLayout(
             size: CGSize(width: 1366, height: 1024),
-            reflowableContentInset: .zero,
-            hingeWidth: nil
+            reflowableContentInset: .zero
         )
         #expect(viewModel.resolvedLayout?.colCount == 2)
 
@@ -154,24 +151,6 @@ import UIKit
         #expect(viewModel.resolvedLayout?.colCount == 1)
         #expect(delegate.scripts.count == 2)
         #expect(delegate.scripts.last?.contains(#""--USER__colCount":"1""#) == true)
-    }
-
-    /// Right after a foldable device is unfolded, the hinge is only reported
-    /// from the second layout pass, with the same size and insets.
-    @Test("the layout is resolved again when the hinge appears")
-    func layoutUpdatedWithHinge() {
-        let delegate = ViewModelDelegate()
-        let viewModel = makeViewModel(preferences: EPUBPreferences())
-        viewModel.delegate = delegate
-        let size = CGSize(width: 951, height: 669)
-
-        viewModel.viewDidLayout(size: size, reflowableContentInset: .zero, hingeWidth: nil)
-        #expect(viewModel.resolvedLayout?.colCount == 1)
-
-        viewModel.viewDidLayout(size: size, reflowableContentInset: .zero, hingeWidth: 40)
-        #expect(viewModel.resolvedLayout == LayoutResolver.Layout(colCount: 2, lineLength: 415.5))
-        #expect(delegate.scripts.count == 2)
-        #expect(delegate.scripts.last?.contains(#""--USER__colCount":"2""#) == true)
     }
 
     @Suite("Settings resolved for given preferences") @MainActor struct SettingsForPreferences {

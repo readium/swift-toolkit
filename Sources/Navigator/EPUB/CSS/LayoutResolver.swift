@@ -20,14 +20,6 @@ final class LayoutResolver {
 
     private let baseMinMargins: Double
 
-    /// Width of a side of a vertical hinge, in points, under which the hinge
-    /// is ignored.
-    ///
-    /// It doesn't follow the font or the margins: it only rules out sides
-    /// too narrow to be pages, such as with a small window. A larger font or
-    /// margins shorten the lines as they do on the screen of a phone.
-    private let minimalSideWidth: Double = 356
-
     init(baseMinMargins: Double = 30.0) {
         self.baseMinMargins = baseMinMargins
     }
@@ -41,15 +33,11 @@ final class LayoutResolver {
     ///   - insets: Insets the margins at the ends of the lines can't be
     ///     smaller than: left and right with horizontal text, top and bottom
     ///     with vertical text.
-    ///   - hingeWidth: Width of the vertical hinge splitting the viewport in
-    ///     two equal sides, on a foldable device. See
-    ///     `verticalHingeWidth(divisions:in:tolerance:)`.
     func layout(
         settings: EPUBSettings,
         characterWidth: Double,
         viewportSize: CGSize,
-        insets: UIEdgeInsets = .zero,
-        hingeWidth: Double? = nil
+        insets: UIEdgeInsets = .zero
     ) -> Layout {
         layout(
             scroll: settings.scroll,
@@ -61,8 +49,7 @@ final class LayoutResolver {
             pageMargins: settings.pageMargins,
             characterWidth: characterWidth,
             viewportSize: viewportSize,
-            insets: insets,
-            hingeWidth: hingeWidth
+            insets: insets
         )
     }
 
@@ -83,12 +70,6 @@ final class LayoutResolver {
     ///   - insets: Insets the margins at the ends of the lines can't be
     ///     smaller than: left and right with horizontal text, top and bottom
     ///     with vertical text.
-    ///   - hingeWidth: Width of the vertical hinge splitting the viewport in
-    ///     two equal sides, on a foldable device. See
-    ///     `verticalHingeWidth(divisions:in:tolerance:)`.
-    ///     In paginated mode with horizontal text, when the number of columns
-    ///     is automatic, each side gets its own column and the margins are at
-    ///     least half of the hinge, so that no text is on the hinge.
     func layout(
         scroll: Bool,
         verticalText: Bool,
@@ -99,8 +80,7 @@ final class LayoutResolver {
         pageMargins: Double,
         characterWidth: Double,
         viewportSize: CGSize,
-        insets: UIEdgeInsets = .zero,
-        hingeWidth: Double? = nil
+        insets: UIEdgeInsets = .zero
     ) -> Layout {
         // The parameters are numbers of characters, these lengths are in
         // points. An infinite maximal line length stays infinite.
@@ -125,10 +105,7 @@ final class LayoutResolver {
                 margins: margins,
                 optimalLength: optimalLength,
                 maxLength: maxLength,
-                minLength: minLength,
-                // Vertical text is always scrolled, and its columns are not
-                // laid out side by side.
-                hingeWidth: verticalText ? nil : hingeWidth
+                minLength: minLength
             )
         }
     }
@@ -171,22 +148,9 @@ final class LayoutResolver {
         margins: Double,
         optimalLength: Double,
         maxLength: Double,
-        minLength: Double,
-        hingeWidth: Double?
+        minLength: Double
     ) -> Layout {
         guard let requestedColCount, requestedColCount > 0 else {
-            if
-                let hingeWidth,
-                let layout = paginatedLayoutAroundHinge(
-                    hingeWidth: hingeWidth,
-                    margins: margins,
-                    viewportWidth: viewportWidth,
-                    maxLength: maxLength
-                )
-            {
-                return layout
-            }
-
             return paginatedLayoutAuto(
                 margins: margins,
                 optimalLength: optimalLength,
@@ -227,40 +191,6 @@ final class LayoutResolver {
         return Layout(colCount: colCount, lineLength: lineLength)
     }
 
-    /// Lays out one column on each side of a vertical hinge. The gap between
-    /// them is centered on the hinge, as the lines are centered in their
-    /// columns.
-    ///
-    /// There is only one column on each side, even if a side could hold
-    /// more, so that each side is a page. As every column has the same
-    /// margins, more columns would also have the margins of the hinge away
-    /// from it.
-    ///
-    /// Returns `nil` when a side, outside of the hinge, is narrower than
-    /// `minimalSideWidth`, or when the margins leave no room for the
-    /// lines. Like in auto mode without a hinge, the minimal line length
-    /// setting doesn't apply.
-    private func paginatedLayoutAroundHinge(
-        hingeWidth: Double,
-        margins: Double,
-        viewportWidth: Double,
-        maxLength: Double
-    ) -> Layout? {
-        let halfHinge = max(hingeWidth, 0) / 2
-        let sideWidth = viewportWidth / 2
-        guard sideWidth - halfHinge >= minimalSideWidth else {
-            return nil
-        }
-
-        let available = availableLength(in: sideWidth, margins: max(margins, halfHinge))
-        let lineLength = capped(available, at: maxLength)
-        guard lineLength > 0 else {
-            return nil
-        }
-
-        return Layout(colCount: 2, lineLength: lineLength)
-    }
-
     /// Lays out `colCount` columns, or fewer when the margins leave no room
     /// for their lines or when the lines would be shorter than `minLength`.
     ///
@@ -291,41 +221,5 @@ final class LayoutResolver {
             colCount: colCount,
             lineLength: capped(available, at: maxLength)
         )
-    }
-}
-
-extension LayoutResolver {
-    /// Returns the width of the hinge splitting the view in two equal sides,
-    /// on a foldable device, from the frames of the division regions of the
-    /// view (`UIView.ReservedRegion.Kind.division`).
-    ///
-    /// Only a division covering the full height of the view and centered in
-    /// it, within `tolerance` points, is a hinge between two sides: a
-    /// horizontal division or one off the center (for example, when the app
-    /// shares the screen with another one) is ignored. As the frames of the
-    /// regions can be out of sync with the bounds during a transition, this
-    /// also ignores a frame which doesn't match the bounds.
-    ///
-    /// - Parameters:
-    ///   - divisions: Frames of the division regions, including their
-    ///     margins, in the coordinate space of the view.
-    ///   - bounds: Bounds of the view.
-    static func verticalHingeWidth(
-        divisions: [CGRect],
-        in bounds: CGRect,
-        tolerance: Double = 2
-    ) -> Double? {
-        guard !bounds.isEmpty else {
-            return nil
-        }
-
-        return divisions
-            .first { division in
-                division.width < bounds.width / 2
-                    && division.minY <= bounds.minY + tolerance
-                    && division.maxY >= bounds.maxY - tolerance
-                    && abs(division.midX - bounds.midX) <= tolerance
-            }
-            .map { Double($0.width) }
     }
 }
