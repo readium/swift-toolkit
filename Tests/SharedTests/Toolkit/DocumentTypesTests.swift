@@ -5,6 +5,7 @@
 //
 
 @testable import ReadiumShared
+import UniformTypeIdentifiers
 import XCTest
 
 class DocumentTypesTests: XCTestCase {
@@ -53,6 +54,26 @@ class DocumentTypesTests: XCTestCase {
         XCTAssertEqual(sut.supportedUTIs, ["org.idpf.epub-container"])
     }
 
+    func testSupportedUTTypes() throws {
+        // Declared UTI.
+        XCTAssertTrue(sut.accepts(.epub))
+        // File extension without a declared UTI.
+        XCTAssertTrue(try sut.accepts(XCTUnwrap(UTType(filenameExtension: "foo"))))
+        XCTAssertFalse(sut.accepts(.plainText))
+    }
+
+    /// Another app can export its own type for a supported file extension.
+    func testSupportedUTTypesIncludeExtensionOwnedByAnotherType() {
+        let sut = DocumentTypes(infoDictionary: [
+            "CFBundleDocumentTypes": [[
+                "CFBundleTypeName": "JSON",
+                "LSItemContentTypes": ["public.json"],
+                "CFBundleTypeExtensions": ["txt"],
+            ]],
+        ])
+        XCTAssertTrue(sut.accepts(.plainText))
+    }
+
     func testSupportedMediaTypes() throws {
         XCTAssertEqual(sut.supportedMediaTypes, try [
             XCTUnwrap(MediaType("application/epub+zip")),
@@ -82,5 +103,13 @@ class DocumentTypesTests: XCTestCase {
 
     func testSupportsFileExtensionIgnoresCase() {
         XCTAssertTrue(sut.supportsFileExtension("FoO2"))
+    }
+}
+
+private extension DocumentTypes {
+    /// Whether a document picker given the `supportedUTTypes` enables a file
+    /// of type `fileType`.
+    func accepts(_ fileType: UTType) -> Bool {
+        supportedUTTypes.contains { fileType.conforms(to: $0) }
     }
 }
