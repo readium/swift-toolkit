@@ -54,6 +54,8 @@ All notable changes to this project will be documented in this file. Take a look
 #### Navigator
 
 * The `AudioNavigator` now resumes by itself after the network stalls, instead of stopping until the app returns to the foreground when it is in the background.
+* Fixed EPUB preferences submitted with `submitPreferences(_:)` while a resource loads, which were sometimes overridden by older ones.
+* `EPUBNavigatorViewController.evaluateJavaScript(_:)` now always waits for the resource to be set up, and fails with `EPUBError.spreadNotLoaded` instead of waiting forever when the resource is removed before it loads.
 
 
 ## [4.0.0-alpha.3] - 2026-11-16

@@ -67,8 +67,8 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         /// properly unlocked using a Content Protection.
         case publicationRestricted
 
-        /// Returned when calling evaluateJavaScript() before a resource is
-        /// loaded.
+        /// Returned when calling `evaluateJavaScript(_:)` without a visible
+        /// resource, or when the resource is removed before the script runs.
         case spreadNotLoaded
     }
 
@@ -990,19 +990,24 @@ open class EPUBNavigatorViewController: InputObservableViewController,
     // MARK: - EPUB-specific extensions
 
     /// Evaluates the given JavaScript on the currently visible HTML resource.
+    ///
+    /// Waits until the resource is set up, with its decorations and at its
+    /// initial location. Fails with `EPUBError.spreadNotLoaded` if the
+    /// resource is removed first.
     @discardableResult
     public func evaluateJavaScript(_ script: String) async -> Result<Any, Error> {
         guard let spreadView = paginationView?.currentView as? EPUBSpreadView else {
             return .failure(EPUBError.spreadNotLoaded)
         }
-        return await spreadView.evaluateScript(script)
+        return await spreadView.evaluateScript(script, after: .initialized)
     }
 
     /// Evaluates the given JavaScript in the initialized resource at `href`.
     ///
     /// This is best-effort: if the resource's spread isn't fully initialized
     /// yet (i.e. its decoration templates aren't registered), the script is
-    /// skipped rather than queued.
+    /// skipped rather than queued with the `.initialized` gate, as the
+    /// decorations are applied again once the spread is initialized.
     @MainActor
     private func evaluateScript(_ script: String, inHREF href: AnyURL) async {
         guard
@@ -1060,6 +1065,8 @@ extension EPUBNavigatorViewController: EPUBNavigatorViewModelDelegate {
 
     func epubNavigatorViewModel(_ viewModel: EPUBNavigatorViewModel, runScript script: String, in scope: EPUBScriptScope) {
         Task {
+            // The tasks resume from `initialized()` in the order they were
+            // created, which keeps the scripts in request order.
             await initialized()
 
             guard let paginationView = paginationView else {
@@ -1071,8 +1078,12 @@ extension EPUBNavigatorViewController: EPUBNavigatorViewModelDelegate {
                 await (paginationView.currentView as? EPUBSpreadView)?.evaluateScript(script)
 
             case .loadedResources:
+                // Handed to all the views in this main actor job, otherwise an
+                // older update still waiting on a view could reach another
+                // one after a newer update, and a view which never loads
+                // would hold back the others.
                 for (_, view) in paginationView.loadedViews {
-                    _ = await (view as? EPUBSpreadView)?.evaluateScript(script)
+                    (view as? EPUBSpreadView)?.evaluateScript(script) { _ in }
                 }
 
             case let .resource(href):

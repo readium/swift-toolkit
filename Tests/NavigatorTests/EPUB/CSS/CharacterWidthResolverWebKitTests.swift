@@ -137,9 +137,7 @@ private struct RenderedProbe {
 /// `rendering`, once its fonts are loaded.
 ///
 /// The preferences are given to the navigator configuration, which injects
-/// them in the HTML. Submitting them after the navigator loaded is not
-/// reliable: the CSS properties are sometimes never applied, when the page
-/// reloads at the same time.
+/// them in the HTML.
 @MainActor private func renderProbe(_ rendering: CharacterWidthResolverTests.WebKit.Rendering) async throws -> RenderedProbe {
     let href = AnyURL(string: "probe.xhtml")!
     let publication = Publication(
