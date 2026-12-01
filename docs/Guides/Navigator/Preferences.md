@@ -285,7 +285,7 @@ The EPUB Navigator chooses the number of columns and the length of the lines fro
 
 You can adjust this layout with the following preferences. The line lengths are numbers of characters per line. This is an approximate count: depending on the font and the text, a line can hold a few more or fewer characters.
 
-* `optimalLineLength` is the target line length used to choose the number of columns, in automatic mode. It is `30` characters by default on iPhone and `45` on other devices. Increase it to display fewer and wider columns.
+* `optimalLineLength` is the target line length used to choose the number of columns, in automatic mode. It is `30` characters by default on iPhone and `40` on other devices. Increase it to display fewer and wider columns.
 * `maximalLineLength` limits the length of the lines, in both scroll and paginated modes. The remaining space is added to the margins. It is `70` characters by default. To let the lines take all the available width, set it to `.infinity`.
 * `minimalLineLength` prevents the lines from becoming too short when you request several columns with `columnCount`: fewer columns are displayed if the lines would be shorter. It is `20` characters by default on iPhone and `30` on other devices. Set it to `0` to always display the requested number of columns.
 * `pageMargins` scales the minimal margins on each side of the lines. The margins are larger when the line length is limited, and never smaller than the content insets, which keep the text clear of the device's cutouts by default. Customize the insets with `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`.

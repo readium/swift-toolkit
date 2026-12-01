@@ -397,10 +397,11 @@ struct LayoutResolverTests {
     }
 
     @Test("layout with the default settings", arguments: [
-        // Two columns of the optimal line length need 2 × (45 × 8.89 + 2 × 30)
-        // = 920.31pt, and the maximal line length is 70 × 8.89 = 622.46.
-        DeviceLayout(name: "below the 2 columns threshold", width: 920, colCount: 1, lineLength: 70 * iowanWidth),
-        DeviceLayout(name: "at the 2 columns threshold", width: 921, colCount: 2, lineLength: 400.5),
+        // Two columns of the optimal line length need 2 × (40 × 8.89 + 2 × 30)
+        // = 831.38pt, three columns 1247.08pt, and the maximal line length is
+        // 70 × 8.89 = 622.46.
+        DeviceLayout(name: "below the 2 columns threshold", width: 831, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "at the 2 columns threshold", width: 832, colCount: 2, lineLength: 356),
         // The optimal line length is 30 characters on iPhone.
         DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, userInterfaceIdiom: .phone, colCount: 1, lineLength: 342),
         DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, userInterfaceIdiom: .phone, colCount: 2, lineLength: 313),
@@ -410,9 +411,9 @@ struct LayoutResolverTests {
         DeviceLayout(name: "iPad Air 11-inch portrait", width: 820, colCount: 1, lineLength: 70 * iowanWidth),
         DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, colCount: 2, lineLength: 530),
         DeviceLayout(name: "iPad Pro 11-inch landscape", width: 1210, colCount: 2, lineLength: 545),
-        DeviceLayout(name: "iPad Air 13-inch landscape", width: 1366, colCount: 2, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Air 13-inch landscape", width: 1366, colCount: 3, lineLength: 1366.0 / 3 - 60),
         DeviceLayout(name: "iPad Pro 13-inch portrait", width: 1032, colCount: 2, lineLength: 456),
-        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, colCount: 2, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, colCount: 3, lineLength: 1376.0 / 3 - 60),
         DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, scroll: true, userInterfaceIdiom: .phone, colCount: 1, lineLength: 342),
         DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, scroll: true, userInterfaceIdiom: .phone, colCount: 1, lineLength: 70 * iowanWidth),
         DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, scroll: true, colCount: 1, lineLength: 70 * iowanWidth),
@@ -445,11 +446,11 @@ struct LayoutResolverTests {
         let layout = resolver.layout(
             settings: defaultSettings(preferences: EPUBPreferences(maximalLineLength: .infinity, scroll: scroll)),
             characterWidth: iowanWidth,
-            viewportSize: CGSize(width: 900, height: 800)
+            viewportSize: CGSize(width: 800, height: 800)
         )
 
-        // 900 - 2 × 30
-        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 840))
+        // 800 - 2 × 30
+        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 740))
     }
 
     private func defaultSettings(
@@ -528,13 +529,13 @@ struct LayoutResolverTests {
     }
 
     @Test("the line lengths follow the width of a character, but not the margins", arguments: [
-        // Two columns of the optimal line length need 2 × (45 × 8.89 × scale
-        // + 2 × 30). At 80%: 760.25pt.
-        CharacterWidthLayout(name: "80%, below the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 760, colCount: 1, lineLength: 70 * iowanWidth * 0.8),
-        CharacterWidthLayout(name: "80%, above the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 761, colCount: 2, lineLength: 320.5),
-        // At 120%: 1080.37pt.
-        CharacterWidthLayout(name: "120%, below the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1080, colCount: 1, lineLength: 70 * iowanWidth * 1.2),
-        CharacterWidthLayout(name: "120%, above the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1081, colCount: 2, lineLength: 480.5),
+        // Two columns of the optimal line length need 2 × (40 × 8.89 × scale
+        // + 2 × 30). At 80%: 689.11pt.
+        CharacterWidthLayout(name: "80%, below the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 689, colCount: 1, lineLength: 70 * iowanWidth * 0.8),
+        CharacterWidthLayout(name: "80%, above the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 690, colCount: 2, lineLength: 285),
+        // At 120%: 973.66pt.
+        CharacterWidthLayout(name: "120%, below the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 973, colCount: 1, lineLength: 70 * iowanWidth * 1.2),
+        CharacterWidthLayout(name: "120%, above the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 974, colCount: 2, lineLength: 427),
         // The margins stay 30pt.
         CharacterWidthLayout(name: "150%, iPhone 17 Pro portrait", characterWidth: iowanWidth * 1.5, width: 402, colCount: 1, lineLength: 342),
         CharacterWidthLayout(name: "200%, iPad mini landscape", characterWidth: iowanWidth * 2, width: 1133, colCount: 1, lineLength: 1073),

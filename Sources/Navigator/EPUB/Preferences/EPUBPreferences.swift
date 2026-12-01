@@ -104,7 +104,7 @@ public struct EPUBPreferences: ConfigurablePreferences, Sendable {
     ///
     /// It is used only in paginated mode, when `columnCount` is `nil`. When
     /// `nil`, `EPUBDefaults.optimalLineLength` is used, and when both are
-    /// `nil`, `30` on iPhone and `45` on other devices. Values lower than or
+    /// `nil`, `30` on iPhone and `40` on other devices. Values lower than or
     /// equal to `0` are ignored.
     ///
     /// This is an approximate count: depending on the font and the text, a line

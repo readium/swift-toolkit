@@ -68,7 +68,7 @@ public struct EPUBSettings: ConfigurableSettings, Sendable {
     /// Optimal line length, in characters, used when neither the preferences
     /// nor the defaults set them.
     private static func fallbackOptimalLineLength(for userInterfaceIdiom: UIUserInterfaceIdiom) -> Double {
-        userInterfaceIdiom == .phone ? 30 : 45
+        userInterfaceIdiom == .phone ? 30 : 40
     }
 
     /// Minimal line length, in characters, used when neither the preferences
@@ -364,7 +364,7 @@ public struct EPUBDefaults: Sendable {
     public var noRuby: Bool?
     public var offsetFirstPage: Bool?
     /// Number of characters, see `EPUBPreferences.optimalLineLength`. When
-    /// `nil`, the settings fall back on `30` on iPhone and `45` on other
+    /// `nil`, the settings fall back on `30` on iPhone and `40` on other
     /// devices.
     public var optimalLineLength: Double?
     public var pageMargins: Double?

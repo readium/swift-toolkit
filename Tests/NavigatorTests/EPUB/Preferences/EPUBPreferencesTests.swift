@@ -73,7 +73,7 @@ enum EPUBPreferencesTests {
                 minimalLineLength: 30,
                 noRuby: false,
                 offsetFirstPage: nil,
-                optimalLineLength: 45,
+                optimalLineLength: 40,
                 pageMargins: 1.0,
                 paragraphIndent: nil,
                 paragraphSpacing: nil,
@@ -398,8 +398,8 @@ enum EPUBPreferencesTests {
 
         @Test("the line lengths fall back on shorter lines on iPhone", arguments: [
             Fallback(name: "iPhone", userInterfaceIdiom: .phone, optimal: 30, minimal: 20, maximal: 70),
-            Fallback(name: "iPad", userInterfaceIdiom: .pad, optimal: 45, minimal: 30, maximal: 70),
-            Fallback(name: "Mac", userInterfaceIdiom: .mac, optimal: 45, minimal: 30, maximal: 70),
+            Fallback(name: "iPad", userInterfaceIdiom: .pad, optimal: 40, minimal: 30, maximal: 70),
+            Fallback(name: "Mac", userInterfaceIdiom: .mac, optimal: 40, minimal: 30, maximal: 70),
             Fallback(
                 name: "iPhone with the defaults setting them",
                 userInterfaceIdiom: .phone,
@@ -570,8 +570,8 @@ enum EPUBPreferencesTests {
             Limit(\.minimalLineLength, "minimalLineLength", -1, "30.0"),
             Limit(\.minimalLineLength, "minimalLineLength", .nan, "30.0"),
             Limit(\.minimalLineLength, "minimalLineLength", -1, "25.0", defaults: customDefaults, defaultsDescription: "custom defaults"),
-            Limit(\.optimalLineLength, "optimalLineLength", 0, "45.0"),
-            Limit(\.optimalLineLength, "optimalLineLength", -1, "45.0"),
+            Limit(\.optimalLineLength, "optimalLineLength", 0, "40.0"),
+            Limit(\.optimalLineLength, "optimalLineLength", -1, "40.0"),
             Limit(\.optimalLineLength, "optimalLineLength", 0, "60.0", defaults: customDefaults, defaultsDescription: "custom defaults"),
 
             // Out of range, limited.
@@ -631,7 +631,7 @@ enum EPUBPreferencesTests {
             #expect(settings.letterSpacing == 0)
             #expect(settings.maximalLineLength == 70)
             #expect(settings.minimalLineLength == 30)
-            #expect(settings.optimalLineLength == 45)
+            #expect(settings.optimalLineLength == 40)
             #expect(settings.pageMargins == 0)
             #expect(settings.paragraphSpacing == 0)
             #expect(settings.wordSpacing == 0)
@@ -662,7 +662,7 @@ enum EPUBPreferencesTests {
                 letterSpacing: 0,
                 maximalLineLength: 70,
                 minimalLineLength: 30,
-                optimalLineLength: 45,
+                optimalLineLength: 40,
                 pageMargins: 0,
                 paragraphSpacing: 0,
                 wordSpacing: 0
