@@ -288,7 +288,7 @@ You can adjust this layout with the following preferences. The line lengths are 
 * `optimalLineLength` is the target line length used to choose the number of columns, in automatic mode. It is `65` characters by default. Increase it to display fewer and wider columns.
 * `maximalLineLength` limits the length of the lines, in both scroll and paginated modes. The remaining space is added to the margins. It is `80` characters by default. To let the lines take all the available width, set it to `.infinity`.
 * `minimalLineLength` prevents the lines from becoming too short when you request several columns with `columnCount`: fewer columns are displayed if the lines would be shorter. It is `40` characters by default. Set it to `0` to always display the requested number of columns.
-* `pageMargins` scales the minimal margins on each side of the lines. The margins are larger when the line length is limited, and never smaller than the content insets at the ends of the lines. By default, they are the window's safe area insets, and with vertical text at least `EPUBNavigatorViewController.Configuration.contentInset`. Customize them with `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`.
+* `pageMargins` scales the minimal margins on each side of the lines. The margins are larger when the line length is limited, and never smaller than the content insets, which keep the text clear of the device's cutouts by default. Customize the insets with `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`.
 
 With vertical text, the line length is the height of the lines, and the margins are at the top and bottom.
 

@@ -1129,6 +1129,21 @@ extension EPUBNavigatorViewController: EPUBSpreadViewDelegate {
             }
 
         case .reflowable:
+            // On iPhone, the left and right insets only clear the cutouts
+            // along a whole edge, as `LayoutResolver` applies them to the
+            // margins of every page with horizontal text. iPhone Duo reports
+            // its status bar, in the top right corner, as a whole right side.
+            if
+                UIDevice.current.userInterfaceIdiom == .phone,
+                let window = view.window,
+                let cutouts = CutoutInsets.of(window)
+            {
+                insets.left = cutouts.left
+                insets.right = cutouts.right
+                insets.top = max(insets.top, cutouts.top)
+                insets.bottom = max(insets.bottom, cutouts.bottom)
+            }
+
             let configInset = config.contentInset(for: view.traitCollection.verticalSizeClass)
             insets.top = max(insets.top, configInset.top)
             insets.bottom = max(insets.bottom, configInset.bottom)
