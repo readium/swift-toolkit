@@ -387,6 +387,7 @@ struct LayoutResolverTests {
         let width: Double
         var safeArea: Double = 0
         var scroll: Bool = false
+        var userInterfaceIdiom: UIUserInterfaceIdiom = .pad
         let colCount: Int
         let lineLength: Double
 
@@ -396,28 +397,31 @@ struct LayoutResolverTests {
     }
 
     @Test("layout with the default settings", arguments: [
-        // Two columns of the optimal line length need 2 × (65 × 8.89 + 2 × 30),
-        // and the maximal line length is 80 × 8.89 = 711.38.
-        DeviceLayout(name: "below the 2 columns threshold", width: 1275, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "at the 2 columns threshold", width: 1276, colCount: 2, lineLength: 578),
-        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, colCount: 1, lineLength: 342),
-        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad mini portrait", width: 744, colCount: 1, lineLength: 684),
-        DeviceLayout(name: "iPad mini landscape", width: 1133, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 11-inch portrait", width: 820, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Pro 11-inch landscape", width: 1210, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 13-inch landscape", width: 1366, colCount: 2, lineLength: 623),
-        DeviceLayout(name: "iPad Pro 13-inch portrait", width: 1032, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, colCount: 2, lineLength: 628),
-        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, scroll: true, colCount: 1, lineLength: 342),
-        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, scroll: true, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, scroll: true, colCount: 1, lineLength: 80 * iowanWidth),
-        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, scroll: true, colCount: 1, lineLength: 80 * iowanWidth),
+        // Two columns of the optimal line length need 2 × (40 × 8.89 + 2 × 30)
+        // = 831.38pt, three columns 1247.08pt, and the maximal line length is
+        // 70 × 8.89 = 622.46.
+        DeviceLayout(name: "below the 2 columns threshold", width: 831, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "at the 2 columns threshold", width: 832, colCount: 2, lineLength: 356),
+        // The optimal line length is 30 characters on iPhone.
+        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, userInterfaceIdiom: .phone, colCount: 1, lineLength: 342),
+        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, userInterfaceIdiom: .phone, colCount: 2, lineLength: 313),
+        DeviceLayout(name: "iPhone Duo unfolded landscape", width: 951, safeArea: 84, userInterfaceIdiom: .phone, colCount: 2, lineLength: 307.5),
+        DeviceLayout(name: "iPad mini portrait", width: 744, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad mini landscape", width: 1133, colCount: 2, lineLength: 506.5),
+        DeviceLayout(name: "iPad Air 11-inch portrait", width: 820, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, colCount: 2, lineLength: 530),
+        DeviceLayout(name: "iPad Pro 11-inch landscape", width: 1210, colCount: 2, lineLength: 545),
+        DeviceLayout(name: "iPad Air 13-inch landscape", width: 1366, colCount: 3, lineLength: 1366.0 / 3 - 60),
+        DeviceLayout(name: "iPad Pro 13-inch portrait", width: 1032, colCount: 2, lineLength: 456),
+        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, colCount: 3, lineLength: 1376.0 / 3 - 60),
+        DeviceLayout(name: "iPhone 17 Pro portrait", width: 402, scroll: true, userInterfaceIdiom: .phone, colCount: 1, lineLength: 342),
+        DeviceLayout(name: "iPhone 17 Pro landscape", width: 874, safeArea: 62, scroll: true, userInterfaceIdiom: .phone, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Air 11-inch landscape", width: 1180, scroll: true, colCount: 1, lineLength: 70 * iowanWidth),
+        DeviceLayout(name: "iPad Pro 13-inch landscape", width: 1376, scroll: true, colCount: 1, lineLength: 70 * iowanWidth),
     ])
     func defaultLayout(device: DeviceLayout) {
         let layout = resolver.layout(
-            settings: defaultSettings(preferences: EPUBPreferences(scroll: device.scroll)),
+            settings: defaultSettings(preferences: EPUBPreferences(scroll: device.scroll), userInterfaceIdiom: device.userInterfaceIdiom),
             characterWidth: iowanWidth,
             viewportSize: CGSize(width: device.width, height: 800),
             insets: UIEdgeInsets(top: 0, left: device.safeArea, bottom: 0, right: device.safeArea)
@@ -434,7 +438,7 @@ struct LayoutResolverTests {
             viewportSize: CGSize(width: 820, height: 1180)
         )
 
-        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 80 * iowanWidth))
+        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 70 * iowanWidth))
     }
 
     @Test("the lines take all the available width with an infinite maximal line length", arguments: [false, true])
@@ -442,21 +446,23 @@ struct LayoutResolverTests {
         let layout = resolver.layout(
             settings: defaultSettings(preferences: EPUBPreferences(maximalLineLength: .infinity, scroll: scroll)),
             characterWidth: iowanWidth,
-            viewportSize: CGSize(width: 1180, height: 800)
+            viewportSize: CGSize(width: 800, height: 800)
         )
 
-        // 1180 - 2 × 30
-        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 1120))
+        // 800 - 2 × 30
+        #expect(layout == LayoutResolver.Layout(colCount: 1, lineLength: 740))
     }
 
     private func defaultSettings(
         preferences: EPUBPreferences = EPUBPreferences(),
-        defaults: EPUBDefaults = EPUBDefaults()
+        defaults: EPUBDefaults = EPUBDefaults(),
+        userInterfaceIdiom: UIUserInterfaceIdiom = .pad
     ) -> EPUBSettings {
         EPUBSettings(
             preferences: preferences,
             defaults: defaults,
-            metadata: Metadata(title: "Test")
+            metadata: Metadata(title: "Test"),
+            userInterfaceIdiom: userInterfaceIdiom
         )
     }
 
@@ -523,19 +529,19 @@ struct LayoutResolverTests {
     }
 
     @Test("the line lengths follow the width of a character, but not the margins", arguments: [
-        // Two columns of the optimal line length need 2 × (578 × scale + 2 × 30).
-        // At 80%: 1044.8pt.
-        CharacterWidthLayout(name: "80%, below the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 1044, colCount: 1, lineLength: 80 * iowanWidth * 0.8),
-        CharacterWidthLayout(name: "80%, above the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 1045, colCount: 2, lineLength: 462.5),
-        // At 120%: 1507.2pt.
-        CharacterWidthLayout(name: "120%, below the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1507, colCount: 1, lineLength: 80 * iowanWidth * 1.2),
-        CharacterWidthLayout(name: "120%, above the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 1508, colCount: 2, lineLength: 694),
+        // Two columns of the optimal line length need 2 × (40 × 8.89 × scale
+        // + 2 × 30). At 80%: 689.11pt.
+        CharacterWidthLayout(name: "80%, below the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 689, colCount: 1, lineLength: 70 * iowanWidth * 0.8),
+        CharacterWidthLayout(name: "80%, above the 2 columns threshold", characterWidth: iowanWidth * 0.8, width: 690, colCount: 2, lineLength: 285),
+        // At 120%: 973.66pt.
+        CharacterWidthLayout(name: "120%, below the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 973, colCount: 1, lineLength: 70 * iowanWidth * 1.2),
+        CharacterWidthLayout(name: "120%, above the 2 columns threshold", characterWidth: iowanWidth * 1.2, width: 974, colCount: 2, lineLength: 427),
         // The margins stay 30pt.
         CharacterWidthLayout(name: "150%, iPhone 17 Pro portrait", characterWidth: iowanWidth * 1.5, width: 402, colCount: 1, lineLength: 342),
         CharacterWidthLayout(name: "200%, iPad mini landscape", characterWidth: iowanWidth * 2, width: 1133, colCount: 1, lineLength: 1073),
         CharacterWidthLayout(name: "200%, iPad mini landscape", characterWidth: iowanWidth * 2, width: 1133, scroll: true, colCount: 1, lineLength: 1073),
         // The maximal line length limits the scrolled lines.
-        CharacterWidthLayout(name: "150%, iPad Air 13-inch landscape", characterWidth: iowanWidth * 1.5, width: 1366, scroll: true, colCount: 1, lineLength: 80 * iowanWidth * 1.5),
+        CharacterWidthLayout(name: "150%, iPad Air 13-inch landscape", characterWidth: iowanWidth * 1.5, width: 1366, scroll: true, colCount: 1, lineLength: 70 * iowanWidth * 1.5),
     ])
     func characterWidthLayout(_ test: CharacterWidthLayout) {
         let layout = resolver.layout(
@@ -548,12 +554,12 @@ struct LayoutResolverTests {
     }
 
     /// Two columns of (1000 - 4 × 30) / 2 = 440pt are requested, with the
-    /// default minimal line length of 40 characters.
+    /// default minimal line length of 30 characters.
     @Test("the minimal line length of the requested columns follows the width of a character", arguments: [
-        // 40 × 8.89 × 1.2 = 426.8pt.
-        CharacterWidthLayout(name: "120%", characterWidth: iowanWidth * 1.2, width: 1000, colCount: 2, lineLength: 440),
-        // 40 × 8.89 × 1.25 = 444.6pt, one column of 1000 - 2 × 30 = 940pt.
-        CharacterWidthLayout(name: "125%", characterWidth: iowanWidth * 1.25, width: 1000, colCount: 1, lineLength: 940),
+        // 30 × 8.89 × 1.6 = 426.8pt.
+        CharacterWidthLayout(name: "160%", characterWidth: iowanWidth * 1.6, width: 1000, colCount: 2, lineLength: 440),
+        // 30 × 8.89 × 1.65 = 440.17pt, one column of 1000 - 2 × 30 = 940pt.
+        CharacterWidthLayout(name: "165%", characterWidth: iowanWidth * 1.65, width: 1000, colCount: 1, lineLength: 940),
     ])
     func characterWidthMinimalLineLength(_ test: CharacterWidthLayout) {
         let layout = resolver.layout(
@@ -567,12 +573,12 @@ struct LayoutResolverTests {
         expectLayout(layout, .init(colCount: test.colCount, lineLength: test.lineLength))
     }
 
-    /// One column is requested, with the default maximal line length of 80
+    /// One column is requested, with the default maximal line length of 70
     /// characters.
     @Test("the maximal line length of the requested columns follows the width of a character", arguments: [
-        CharacterWidthLayout(name: "50%", characterWidth: iowanWidth * 0.5, width: 1366, colCount: 1, lineLength: 80 * iowanWidth * 0.5),
-        // 80 × 8.89 × 2 = 1422.8pt is longer than 1366 - 2 × 30.
-        CharacterWidthLayout(name: "200%", characterWidth: iowanWidth * 2, width: 1366, colCount: 1, lineLength: 1306),
+        CharacterWidthLayout(name: "50%", characterWidth: iowanWidth * 0.5, width: 1366, colCount: 1, lineLength: 70 * iowanWidth * 0.5),
+        // 70 × 8.89 × 2.5 = 1556.15pt is longer than 1366 - 2 × 30.
+        CharacterWidthLayout(name: "250%", characterWidth: iowanWidth * 2.5, width: 1366, colCount: 1, lineLength: 1306),
     ])
     func characterWidthMaximalLineLength(_ test: CharacterWidthLayout) {
         let layout = resolver.layout(
@@ -616,175 +622,8 @@ struct LayoutResolverTests {
             viewportSize: CGSize(width: 820, height: 1180)
         )
 
-        // 80 × 8.89 × 1.5 = 1067.08, below 1180 - 2 × 30
-        expectLayout(layout, .init(colCount: 1, lineLength: 80 * iowanWidth * 1.5))
-    }
-
-    /// Layout with the default line lengths around the vertical hinge of an
-    /// iPhone Duo unfolded in landscape (951 x 669pt, 40pt band).
-    @Suite("With a vertical hinge") struct Hinge {
-        let resolver = LayoutResolver()
-
-        struct HingeLayout: Sendable, CustomTestStringConvertible {
-            let name: String
-            var scroll: Bool = false
-            var verticalText: Bool = false
-            var columnCount: Int?
-            /// No minimum by default, to show the layout of the requested
-            /// columns.
-            var minimalLineLength: Double = 0
-            var pageMargins: Double = 1.0
-            var characterWidth: Double = iowanWidth
-            var width: Double = 951
-            var hingeWidth: Double? = 40
-            let expected: LayoutResolver.Layout
-
-            var testDescription: String {
-                name
-            }
-        }
-
-        @Test("each side of the hinge gets its own column, in auto mode only", arguments: [
-            // Each 475.5pt side holds one column: 475.5 - 2 × 30.
-            HingeLayout(name: "two columns", expected: .init(colCount: 2, lineLength: 415.5)),
-            HingeLayout(name: "one column without a hinge", hingeWidth: nil, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-            HingeLayout(name: "a hinge line without a band", hingeWidth: 0, expected: .init(colCount: 2, lineLength: 415.5)),
-            // The lines are shorter than the optimal one at 100% already.
-            HingeLayout(name: "a larger font", characterWidth: iowanWidth * 2, expected: .init(colCount: 2, lineLength: 415.5)),
-            HingeLayout(name: "a smaller font, limited by the maximal line length", characterWidth: iowanWidth * 0.5, expected: .init(colCount: 2, lineLength: 80 * iowanWidth * 0.5)),
-            // Without the hinge, 3 columns with the middle one on the hinge.
-            HingeLayout(name: "instead of three columns", characterWidth: iowanWidth * 0.4, expected: .init(colCount: 2, lineLength: 80 * iowanWidth * 0.4)),
-            // Without the hinge, 4 columns. The pagination scripts only fill
-            // the last screen with two columns per screen.
-            HingeLayout(name: "instead of four columns", characterWidth: iowanWidth * 0.3, expected: .init(colCount: 2, lineLength: 80 * iowanWidth * 0.3)),
-            // Margins of half the band, 20pt.
-            HingeLayout(name: "no page margins", pageMargins: 0, expected: .init(colCount: 2, lineLength: 435.5)),
-            HingeLayout(name: "larger page margins", pageMargins: 2, expected: .init(colCount: 2, lineLength: 355.5)),
-            // 48 × 8.89 = 426.8 is above 415.5, but it only applies to the
-            // requested columns.
-            HingeLayout(name: "a minimal line length", minimalLineLength: 48, expected: .init(colCount: 2, lineLength: 415.5)),
-            // 350 - 20 is below the 356pt minimal side width.
-            HingeLayout(name: "sides too narrow", width: 700, expected: .init(colCount: 1, lineLength: 640)),
-            // 376 - 20 is the 356pt minimal side width: 376 - 2 × 30.
-            HingeLayout(name: "sides at the minimal side width", width: 752, expected: .init(colCount: 2, lineLength: 316)),
-            // 375 - 20 is 1pt below the minimal side width: 750 - 2 × 30.
-            HingeLayout(name: "sides 1pt narrower than the minimal side width", width: 750, expected: .init(colCount: 1, lineLength: 690)),
-            HingeLayout(name: "already two columns", width: 1366, expected: .init(colCount: 2, lineLength: 623)),
-            HingeLayout(name: "one requested column", columnCount: 1, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-            HingeLayout(name: "three requested columns", columnCount: 3, expected: .init(colCount: 3, lineLength: 257)),
-            HingeLayout(name: "scroll mode", scroll: true, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-            // Not reachable, vertical text is always scrolled.
-            HingeLayout(name: "vertical text", verticalText: true, expected: .init(colCount: 1, lineLength: 80 * iowanWidth)),
-        ])
-        func layoutAroundHinge(_ test: HingeLayout) {
-            let layout = resolver.layout(
-                scroll: test.scroll,
-                verticalText: test.verticalText,
-                columnCount: test.columnCount,
-                optimalLineLength: 65,
-                minimalLineLength: test.minimalLineLength,
-                maximalLineLength: 80,
-                pageMargins: test.pageMargins,
-                characterWidth: test.characterWidth,
-                viewportSize: CGSize(width: test.width, height: 669),
-                hingeWidth: test.hingeWidth
-            )
-
-            expectLayout(layout, test.expected)
-        }
-
-        struct HingeMargins: Sendable, CustomTestStringConvertible {
-            let pageMargins: Double
-            let characterWidth: Double
-            let insets: UIEdgeInsets
-
-            var testDescription: String {
-                "page margins \(pageMargins), character width \(String(format: "%.2f", characterWidth)), insets \(insets.left) and \(insets.right)"
-            }
-        }
-
-        @Test("no text is on the hinge", arguments: [0.0, 0.5, 1.0, 2.0, 4.0].flatMap { pageMargins in
-            [iowanWidth * 0.5, iowanWidth, iowanWidth * 2].flatMap { characterWidth in
-                [UIEdgeInsets.zero, UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 84), UIEdgeInsets(top: 0, left: 62, bottom: 0, right: 62)].map { insets in
-                    HingeMargins(pageMargins: pageMargins, characterWidth: characterWidth, insets: insets)
-                }
-            }
-        })
-        func noTextOnHinge(_ test: HingeMargins) {
-            let layout = resolver.layout(
-                scroll: false,
-                verticalText: false,
-                columnCount: nil,
-                optimalLineLength: 65,
-                minimalLineLength: 0,
-                maximalLineLength: 80,
-                pageMargins: test.pageMargins,
-                characterWidth: test.characterWidth,
-                viewportSize: CGSize(width: 951, height: 669),
-                insets: test.insets,
-                hingeWidth: 40
-            )
-
-            #expect(layout.colCount == 2)
-            #expect(layout.lineLength > 0)
-            // The lines are centered in their column, half of the viewport.
-            let sideMargin = (951 / 2 - layout.lineLength) / 2
-            #expect(sideMargin >= 20)
-            #expect(sideMargin >= max(test.insets.left, test.insets.right))
-        }
-
-        struct Division: Sendable, CustomTestStringConvertible {
-            let name: String
-            var bounds = CGRect(x: 0, y: 0, width: 951, height: 669)
-            let divisions: [CGRect]
-            let expected: Double?
-
-            var testDescription: String {
-                name
-            }
-        }
-
-        @Test("only a full height division centered in the view is a hinge", arguments: [
-            Division(name: "unfolded in landscape", divisions: [CGRect(x: 455.5, y: 0, width: 40, height: 669)], expected: 40),
-            Division(name: "a hinge line without a band", divisions: [CGRect(x: 475.5, y: 0, width: 0, height: 669)], expected: 0),
-            Division(name: "centered within the tolerance", divisions: [CGRect(x: 457, y: 0, width: 40, height: 669)], expected: 40),
-            Division(name: "off center", divisions: [CGRect(x: 460, y: 0, width: 40, height: 669)], expected: nil),
-            Division(name: "folded", divisions: [], expected: nil),
-            Division(
-                name: "unfolded in portrait",
-                bounds: CGRect(x: 0, y: 0, width: 669, height: 951),
-                divisions: [CGRect(x: 0, y: 455.5, width: 669, height: 40)],
-                expected: nil
-            ),
-            Division(
-                name: "the landscape hinge in portrait bounds, during a rotation",
-                bounds: CGRect(x: 0, y: 0, width: 669, height: 951),
-                divisions: [CGRect(x: 455.5, y: 0, width: 40, height: 669)],
-                expected: nil
-            ),
-            Division(
-                name: "the portrait hinge in landscape bounds, during a rotation",
-                divisions: [CGRect(x: 0, y: 455.5, width: 669, height: 40)],
-                expected: nil
-            ),
-            Division(
-                name: "in a narrower window",
-                bounds: CGRect(x: 0, y: 0, width: 600, height: 669),
-                divisions: [CGRect(x: 455.5, y: 0, width: 40, height: 669)],
-                expected: nil
-            ),
-            Division(name: "not the full height", divisions: [CGRect(x: 455.5, y: 100, width: 40, height: 569)], expected: nil),
-            Division(name: "wider than half the view", divisions: [CGRect(x: 200, y: 0, width: 551, height: 669)], expected: nil),
-            Division(
-                name: "among other divisions",
-                divisions: [CGRect(x: 0, y: 300, width: 951, height: 40), CGRect(x: 455.5, y: 0, width: 40, height: 669)],
-                expected: 40
-            ),
-            Division(name: "an empty view", bounds: .zero, divisions: [.zero], expected: nil),
-        ])
-        func verticalHingeWidth(_ test: Division) {
-            #expect(LayoutResolver.verticalHingeWidth(divisions: test.divisions, in: test.bounds) == test.expected)
-        }
+        // 70 × 8.89 × 1.5 = 933.69, below 1180 - 2 × 30
+        expectLayout(layout, .init(colCount: 1, lineLength: 70 * iowanWidth * 1.5))
     }
 
     /// Layout with the default line lengths, with large margins or line
@@ -849,7 +688,6 @@ struct LayoutResolverTests {
             let name: String
             var scroll: Bool = false
             var columnCount: Int?
-            var hingeWidth: Double?
 
             var testDescription: String {
                 name
@@ -859,11 +697,10 @@ struct LayoutResolverTests {
         @Test("the lines fit in the viewport, and are only empty in a single column", arguments: [
             Mode(name: "scrolled", scroll: true),
             Mode(name: "auto"),
-            Mode(name: "auto around a hinge", hingeWidth: 40),
             Mode(name: "one requested column", columnCount: 1),
             Mode(name: "two requested columns", columnCount: 2),
             Mode(name: "three requested columns", columnCount: 3),
-        ], [1.0, 100, 390, 951, 2000])
+        ], [1.0, 100, 390, 2000])
         func linesFitInViewport(mode: Mode, width: Double) {
             // The bounds of the preferences editor, and safe area insets
             // larger than the margins. The viewport is square, so the lines
@@ -885,8 +722,7 @@ struct LayoutResolverTests {
                                     pageMargins: pageMargins,
                                     characterWidth: characterWidth,
                                     viewportSize: CGSize(width: width, height: width),
-                                    insets: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset),
-                                    hingeWidth: mode.hingeWidth
+                                    insets: UIEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
                                 )
 
                                 let context: Comment = "verticalText: \(verticalText), pageMargins: \(pageMargins), characterWidth: \(characterWidth), lineLength: \(String(describing: lineLength)), inset: \(inset)"

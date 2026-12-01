@@ -50,7 +50,7 @@ enum EPUBScriptScope {
     private let layouts: EPUBLayouts
 
     /// - Parameter userInterfaceIdiom: Device used to choose the WebKit
-    ///   patch of Readium CSS.
+    ///   patch of Readium CSS and the default line lengths.
     convenience init(
         publication: Publication,
         readingOrder: ReadingOrder,
@@ -124,7 +124,8 @@ enum EPUBScriptScope {
             preferences: config.preferences,
             metadata: publication.metadata,
             layouts: layouts,
-            config: config
+            config: config,
+            userInterfaceIdiom: userInterfaceIdiom
         )
 
         css = ReadiumCSS(
@@ -213,7 +214,8 @@ enum EPUBScriptScope {
             preferences: preferences,
             metadata: publication.metadata,
             layouts: layouts,
-            config: config
+            config: config,
+            userInterfaceIdiom: userInterfaceIdiom
         )
     }
 
@@ -271,18 +273,15 @@ enum EPUBScriptScope {
     private(set) var spreadEnabled: Bool = false
     private var viewSize: CGSize?
     /// Content inset of the reflowable resources, see
-    /// `viewDidLayout(size:reflowableContentInset:hingeWidth:)`.
+    /// `viewDidLayout(size:reflowableContentInset:)`.
     private var reflowableContentInset: UIEdgeInsets = .zero
-    /// Width of the vertical hinge splitting the view in two equal sides, on
-    /// a foldable device.
-    private var hingeWidth: Double?
     private let layoutResolver = LayoutResolver()
 
     /// Updates the spread for the size the view is about to take.
     ///
     /// The CSS layout is not resolved here, as the content insets matching
     /// this size are not known yet. It is resolved once the view is laid out,
-    /// see `viewDidLayout(size:reflowableContentInset:hingeWidth:)`.
+    /// see `viewDidLayout(size:reflowableContentInset:)`.
     func viewSizeWillChange(_ newSize: CGSize) {
         guard viewSize != newSize else {
             return
@@ -298,24 +297,16 @@ enum EPUBScriptScope {
     /// `reflowableContentInset`, the content inset of reflowable resources,
     /// at the ends of the lines: left and right with horizontal text, top and
     /// bottom with vertical text. The spread views don't apply it there.
-    ///
-    /// `hingeWidth` is the width of the vertical hinge splitting the view in
-    /// two equal sides, on a foldable device, or `nil` without one. See
-    /// `LayoutResolver.verticalHingeWidth(divisions:in:tolerance:)`.
     func viewDidLayout(
         size: CGSize,
-        reflowableContentInset: UIEdgeInsets,
-        hingeWidth: Double?
+        reflowableContentInset: UIEdgeInsets
     ) {
         viewSizeWillChange(size)
-        self.hingeWidth = hingeWidth
         self.reflowableContentInset = reflowableContentInset
 
         // Most layout passes don't change the layout, for example when the
         // app toggles its bars, which doesn't change the content inset at the
-        // ends of the lines. A pass with the same size and insets can still change
-        // it: right after a foldable device is unfolded, the hinge is only
-        // reported from the second pass.
+        // ends of the lines.
         guard resolveLayout(with: settings) != resolvedLayout else {
             return
         }
@@ -406,8 +397,7 @@ enum EPUBScriptScope {
                 settings: settings,
                 characterWidth: characterWidth(with: settings),
                 viewportSize: size,
-                insets: reflowableContentInset,
-                hingeWidth: hingeWidth
+                insets: reflowableContentInset
             )
         }
     }
@@ -488,13 +478,15 @@ private extension EPUBSettings {
         preferences: EPUBPreferences,
         metadata: Metadata,
         layouts: EPUBLayouts,
-        config: EPUBNavigatorViewController.Configuration
+        config: EPUBNavigatorViewController.Configuration,
+        userInterfaceIdiom: UIUserInterfaceIdiom
     ) {
         self.init(
             preferences: preferences,
             defaults: config.defaults,
             metadata: metadata,
-            layouts: layouts
+            layouts: layouts,
+            userInterfaceIdiom: userInterfaceIdiom
         )
 
         // Force-enables scroll when VoiceOver is running, because pagination

@@ -6,6 +6,7 @@
 
 import Foundation
 import ReadiumShared
+import UIKit
 
 /// Setting values of the `EPUBNavigatorViewController`.
 ///
@@ -64,11 +65,19 @@ public struct EPUBSettings: ConfigurableSettings, Sendable {
     /// Layouts of the resources rendered by the navigator.
     let layouts: EPUBLayouts
 
-    /// Line lengths, in characters, used when neither the preferences nor
-    /// the defaults set them.
-    private static let fallbackOptimalLineLength: Double = 65
-    private static let fallbackMinimalLineLength: Double = 40
-    private static let fallbackMaximalLineLength: Double = 80
+    /// Optimal line length, in characters, used when neither the preferences
+    /// nor the defaults set them.
+    private static func fallbackOptimalLineLength(for userInterfaceIdiom: UIUserInterfaceIdiom) -> Double {
+        userInterfaceIdiom == .phone ? 30 : 40
+    }
+
+    /// Minimal line length, in characters, used when neither the preferences
+    /// nor the defaults set them.
+    private static func fallbackMinimalLineLength(for userInterfaceIdiom: UIUserInterfaceIdiom) -> Double {
+        userInterfaceIdiom == .phone ? 20 : 30
+    }
+
+    private static let fallbackMaximalLineLength: Double = 70
 
     init(
         layouts: EPUBLayouts = .reflowable,
@@ -125,10 +134,10 @@ public struct EPUBSettings: ConfigurableSettings, Sendable {
         self.lineHeight = lineHeight
         self.linkColor = linkColor
         self.maximalLineLength = maximalLineLength.positiveOrNil ?? Self.fallbackMaximalLineLength
-        self.minimalLineLength = minimalLineLength.nonNegativeOrNil ?? Self.fallbackMinimalLineLength
+        self.minimalLineLength = minimalLineLength.nonNegativeOrNil ?? Self.fallbackMinimalLineLength(for: .unspecified)
         self.noRuby = noRuby
         self.offsetFirstPage = offsetFirstPage
-        self.optimalLineLength = optimalLineLength.positiveOrNil ?? Self.fallbackOptimalLineLength
+        self.optimalLineLength = optimalLineLength.positiveOrNil ?? Self.fallbackOptimalLineLength(for: .unspecified)
         self.pageMargins = max(pageMargins, 0)
         self.paragraphIndent = paragraphIndent
         self.paragraphSpacing = paragraphSpacing.map { max($0, 0) }
@@ -150,7 +159,13 @@ public struct EPUBSettings: ConfigurableSettings, Sendable {
     /// A preference takes precedence over the publication metadata, which
     /// takes precedence over the `defaults`. Some settings are also derived
     /// from others, for example vertical text forces the scroll mode.
-    init(preferences: EPUBPreferences, defaults: EPUBDefaults, metadata: Metadata, layouts: EPUBLayouts = .reflowable) {
+    init(
+        preferences: EPUBPreferences,
+        defaults: EPUBDefaults,
+        metadata: Metadata,
+        layouts: EPUBLayouts = .reflowable,
+        userInterfaceIdiom: UIUserInterfaceIdiom = .unspecified
+    ) {
         // Compute language according to the following rule:
         // preference value > metadata value > default value > null
         let language = preferences.language
@@ -195,11 +210,11 @@ public struct EPUBSettings: ConfigurableSettings, Sendable {
         let letterSpacing = preferences.letterSpacing ?? defaults.letterSpacing
         let ligatures = preferences.ligatures ?? defaults.ligatures
         let lineHeight = preferences.lineHeight ?? defaults.lineHeight
-        let maximalLineLength = preferences.maximalLineLength?.positiveOrNil ?? defaults.maximalLineLength ?? Self.fallbackMaximalLineLength
-        let minimalLineLength = preferences.minimalLineLength?.nonNegativeOrNil ?? defaults.minimalLineLength ?? Self.fallbackMinimalLineLength
+        let maximalLineLength = preferences.maximalLineLength?.positiveOrNil ?? defaults.maximalLineLength?.positiveOrNil ?? Self.fallbackMaximalLineLength
+        let minimalLineLength = preferences.minimalLineLength?.nonNegativeOrNil ?? defaults.minimalLineLength?.nonNegativeOrNil ?? Self.fallbackMinimalLineLength(for: userInterfaceIdiom)
         let noRuby = preferences.noRuby ?? defaults.noRuby ?? false
         let offsetFirstPage = preferences.offsetFirstPage ?? defaults.offsetFirstPage
-        let optimalLineLength = preferences.optimalLineLength?.positiveOrNil ?? defaults.optimalLineLength ?? Self.fallbackOptimalLineLength
+        let optimalLineLength = preferences.optimalLineLength?.positiveOrNil ?? defaults.optimalLineLength?.positiveOrNil ?? Self.fallbackOptimalLineLength(for: userInterfaceIdiom)
         let pageMargins = preferences.pageMargins ?? defaults.pageMargins ?? 1.0
         let paragraphIndent = preferences.paragraphIndent ?? defaults.paragraphIndent
         let paragraphSpacing = preferences.paragraphSpacing ?? defaults.paragraphSpacing
@@ -340,16 +355,17 @@ public struct EPUBDefaults: Sendable {
     public var lineHeight: Double?
     /// Number of characters, see `EPUBPreferences.maximalLineLength`. Set it
     /// to `.infinity` to let the lines take all the available width. When
-    /// `nil`, the settings fall back on `80`.
+    /// `nil`, the settings fall back on `70`.
     public var maximalLineLength: Double?
     /// Number of characters, see `EPUBPreferences.minimalLineLength`. Set it
     /// to `0` to remove the minimum. When `nil`, the settings fall back on
-    /// `40`.
+    /// `20` on iPhone and `30` on other devices.
     public var minimalLineLength: Double?
     public var noRuby: Bool?
     public var offsetFirstPage: Bool?
     /// Number of characters, see `EPUBPreferences.optimalLineLength`. When
-    /// `nil`, the settings fall back on `65`.
+    /// `nil`, the settings fall back on `30` on iPhone and `40` on other
+    /// devices.
     public var optimalLineLength: Double?
     public var pageMargins: Double?
     public var paragraphIndent: Double?

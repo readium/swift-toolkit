@@ -103,8 +103,9 @@ public struct EPUBPreferences: ConfigurablePreferences, Sendable {
     /// used to determine the best number of columns automatically.
     ///
     /// It is used only in paginated mode, when `columnCount` is `nil`. When
-    /// `nil`, `EPUBDefaults.optimalLineLength` is used, and `65` when both are
-    /// `nil`. Values lower than or equal to `0` are ignored.
+    /// `nil`, `EPUBDefaults.optimalLineLength` is used, and when both are
+    /// `nil`, `30` on iPhone and `40` on other devices. Values lower than or
+    /// equal to `0` are ignored.
     ///
     /// This is an approximate count: depending on the font and the text, a line
     /// can hold a few more or fewer characters.
@@ -115,7 +116,7 @@ public struct EPUBPreferences: ConfigurablePreferences, Sendable {
     /// Maximal number of characters per line in the reflowable resources.
     ///
     /// `.infinity` lets the lines take all the available width. When `nil`,
-    /// `EPUBDefaults.maximalLineLength` is used, and `80` when both are
+    /// `EPUBDefaults.maximalLineLength` is used, and `70` when both are
     /// `nil`. Values lower than or equal to `0` are ignored.
     ///
     /// This is an approximate count: depending on the font and the text, a line
@@ -128,10 +129,11 @@ public struct EPUBPreferences: ConfigurablePreferences, Sendable {
     /// under which the number of columns is reduced.
     ///
     /// It is used only in paginated mode, when `columnCount` is greater than
-    /// 1. When `nil`, `EPUBDefaults.minimalLineLength` is used, and `40` when
-    /// both are `nil`. `0` removes the minimum, so the requested number of
-    /// columns is always displayed, unless the margins leave no room for the
-    /// lines. Negative values are ignored.
+    /// 1. When `nil`, `EPUBDefaults.minimalLineLength` is used, and when both
+    /// are `nil`, `20` on iPhone and `30` on other devices. `0` removes the
+    /// minimum, so the requested number of columns is always displayed,
+    /// unless the margins leave no room for the lines. Negative values are
+    /// ignored.
     ///
     /// This is an approximate count: depending on the font and the text, a line
     /// can hold a few more or fewer characters.

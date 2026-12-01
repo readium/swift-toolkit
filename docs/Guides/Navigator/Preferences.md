@@ -281,14 +281,14 @@ The [Test App](../../../TestApp/Sources/Reader/Common/Preferences/UserPreference
 
 ### Line length and margins
 
-The EPUB Navigator chooses the number of columns and the length of the lines from the viewport size and the font, to keep the lines comfortable to read. A larger or wider font displays fewer columns, with about the same number of characters per line. In automatic mode (`columnCount` is `nil`), the Navigator displays as many columns as the viewport can hold. On foldable devices, it displays one column on each side of the hinge.
+The EPUB Navigator chooses the number of columns and the length of the lines from the viewport size and the font, to keep the lines comfortable to read. A larger or wider font displays fewer columns, with about the same number of characters per line. In automatic mode (`columnCount` is `nil`), the Navigator displays as many columns as the viewport can hold.
 
 You can adjust this layout with the following preferences. The line lengths are numbers of characters per line. This is an approximate count: depending on the font and the text, a line can hold a few more or fewer characters.
 
-* `optimalLineLength` is the target line length used to choose the number of columns, in automatic mode. It is `65` characters by default. Increase it to display fewer and wider columns.
-* `maximalLineLength` limits the length of the lines, in both scroll and paginated modes. The remaining space is added to the margins. It is `80` characters by default. To let the lines take all the available width, set it to `.infinity`.
-* `minimalLineLength` prevents the lines from becoming too short when you request several columns with `columnCount`: fewer columns are displayed if the lines would be shorter. It is `40` characters by default. Set it to `0` to always display the requested number of columns.
-* `pageMargins` scales the minimal margins on each side of the lines. The margins are larger when the line length is limited, and never smaller than the content insets at the ends of the lines. By default, they are the window's safe area insets, and with vertical text at least `EPUBNavigatorViewController.Configuration.contentInset`. Customize them with `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`.
+* `optimalLineLength` is the target line length used to choose the number of columns, in automatic mode. Its default value depends on the device. Increase it to display fewer and wider columns.
+* `maximalLineLength` limits the length of the lines, in both scroll and paginated modes. The remaining space is added to the margins. It is `70` characters by default. To let the lines take all the available width, set it to `.infinity`.
+* `minimalLineLength` prevents the lines from becoming too short when you request several columns with `columnCount`: fewer columns are displayed if the lines would be shorter. Its default value depends on the device. Set it to `0` to always display the requested number of columns.
+* `pageMargins` scales the minimal margins on each side of the lines. The margins are larger when the line length is limited, and never smaller than the content insets, which keep the text clear of the device's cutouts by default. Customize the insets with `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`.
 
 With vertical text, the line length is the height of the lines, and the margins are at the top and bottom.
 
