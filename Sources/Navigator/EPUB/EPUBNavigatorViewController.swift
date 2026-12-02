@@ -16,48 +16,13 @@ import WebKit
     // MARK: - WebView Customization
 
     func navigator(_ navigator: EPUBNavigatorViewController, setupUserScripts userContentController: WKUserContentController)
-
-    // MARK: - Layout
-
-    /// Returns the content insets that the navigator applies around the content
-    /// of a spread with the given `layout`.
-    ///
-    /// Implement this method to keep the content clear of the areas covered
-    /// by the app's UI, such as toolbars, a running head or a page number, or
-    /// by the system bars. The insets belong to the app's layout and are not
-    /// meant to be changed by the user: to let them adjust the white space
-    /// around the text, use the `pageMargins` preference instead.
-    ///
-    /// Consider the view's safe area insets to prevent notches, the status bar,
-    /// or other overlays from obscuring the content.
-    ///
-    /// This method takes precedence over `navigatorContentInset(_:)`, and offer
-    /// per-layout tuning to support publications mixing reflowable and fixed-
-    /// layout resources.
-    ///
-    /// In reflowable resources, the insets at the ends of the lines are not
-    /// applied around the content, the margins there are set by the
-    /// `pageMargins` preference:
-    /// - With horizontal text, the left and right margins are never smaller
-    ///   than the larger of the left and right insets.
-    /// - With vertical text, which is always scrolled, the top and bottom
-    ///   margins are never smaller than the larger of the top and bottom
-    ///   insets.
-    ///
-    /// - Returns: The insets to apply, or `nil` to fall back on
-    ///   `navigatorContentInset(_:)`, then on the navigator's default
-    ///   behavior.
-    func navigator(_ navigator: EPUBNavigatorViewController, contentInsetFor layout: EPUBLayout) -> UIEdgeInsets?
 }
 
 public extension EPUBNavigatorDelegate {
     func navigator(_ navigator: EPUBNavigatorViewController, setupUserScripts userContentController: WKUserContentController) {}
-
-    func navigator(_ navigator: EPUBNavigatorViewController, contentInsetFor layout: EPUBLayout) -> UIEdgeInsets? {
-        nil
-    }
 }
 
+@available(*, unavailable, message: "Use EPUBNavigatorViewController.Configuration.reflowableContentInsetPolicy instead, see the migration guide")
 public typealias EPUBContentInsets = (top: CGFloat, bottom: CGFloat)
 
 open class EPUBNavigatorViewController: InputObservableViewController,
@@ -93,22 +58,17 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         /// Disables horizontal page turning when scroll is enabled.
         public var disablePageTurnsWhileScrolling: Bool
 
-        /// Content insets used to add some vertical margins around reflowable
-        /// EPUB publications, for example to leave room for the app's UI. Note
-        /// that the margins include the safe area insets. To avoid any "jump"
-        /// when toggling the status bar, provide values large enough.
+        /// Computes the insets around the spreads of reflowable resources,
+        /// for example to leave room for the app's UI.
         ///
-        /// These insets are part of the app's layout. The margins at the ends
-        /// of the lines are adjusted by the user with the `pageMargins`
-        /// preference.
+        /// Defaults to `.clearingSystemBars()`.
+        public var reflowableContentInsetPolicy: ContentInsetPolicy
+
+        /// Computes the insets around the spreads of fixed-layout resources.
         ///
-        /// The insets can be configured for each size class to allow smaller
-        /// margins on compact screens.
-        ///
-        /// For more control, implement the `navigator(_:contentInsetFor:)` or
-        /// `navigatorContentInset(_:)` delegate methods, which take precedence
-        /// over this configuration property when implemented.
-        public var contentInset: [UIUserInterfaceSizeClass: EPUBContentInsets]
+        /// Defaults to `.clearingCutoutEdges`, to display the pages edge to
+        /// edge.
+        public var fixedContentInsetPolicy: ContentInsetPolicy
 
         /// Number of positions (as in `Publication.positionList`) to preload before the current page.
         public var preloadPreviousPositionCount: Int
@@ -143,10 +103,8 @@ open class EPUBNavigatorViewController: InputObservableViewController,
             defaults: EPUBDefaults = EPUBDefaults(),
             editingActions: [EditingAction] = EditingAction.defaultActions,
             disablePageTurnsWhileScrolling: Bool = false,
-            contentInset: [UIUserInterfaceSizeClass: EPUBContentInsets] = [
-                .compact: (top: 34, bottom: 34),
-                .regular: (top: 62, bottom: 62),
-            ],
+            reflowableContentInsetPolicy: ContentInsetPolicy = .clearingSystemBars(),
+            fixedContentInsetPolicy: ContentInsetPolicy = .clearingCutoutEdges,
             preloadPreviousPositionCount: Int = 2,
             preloadNextPositionCount: Int = 6,
             preferredResourceVariant: EPUBResourceVariant = .default,
@@ -158,7 +116,8 @@ open class EPUBNavigatorViewController: InputObservableViewController,
             self.defaults = defaults
             self.editingActions = editingActions
             self.disablePageTurnsWhileScrolling = disablePageTurnsWhileScrolling
-            self.contentInset = contentInset
+            self.reflowableContentInsetPolicy = reflowableContentInsetPolicy
+            self.fixedContentInsetPolicy = fixedContentInsetPolicy
             self.preloadPreviousPositionCount = preloadPreviousPositionCount
             self.preloadNextPositionCount = preloadNextPositionCount
             self.preferredResourceVariant = preferredResourceVariant
@@ -172,11 +131,9 @@ open class EPUBNavigatorViewController: InputObservableViewController,
             fatalError()
         }
 
-        func contentInset(for sizeClass: UIUserInterfaceSizeClass) -> EPUBContentInsets {
-            contentInset[sizeClass]
-                ?? contentInset[.regular]
-                ?? contentInset[.unspecified]
-                ?? (top: 0, bottom: 0)
+        @available(*, unavailable, message: "Use reflowableContentInsetPolicy instead, see the migration guide")
+        public var contentInset: [UIUserInterfaceSizeClass: EPUBContentInsets] {
+            fatalError()
         }
     }
 
@@ -1124,48 +1081,13 @@ extension EPUBNavigatorViewController: EPUBSpreadViewDelegate {
     }
 
     /// Returns the content insets applied around a spread with the given
-    /// `layout`, from the delegate or the configuration.
+    /// `layout`, from the policy of the configuration.
     private func contentInset(for layout: EPUBLayout) -> UIEdgeInsets {
-        if let inset = delegate?.navigator(self, contentInsetFor: layout) ?? delegate?.navigatorContentInset(self) {
-            return inset
+        let policy = switch layout {
+        case .reflowable: config.reflowableContentInsetPolicy
+        case .fixed: config.fixedContentInsetPolicy
         }
-
-        // We use the window's safeAreaInsets instead of the view's because we
-        // only want to take into account the device notch and status bar, not
-        // the application's bars.
-        var insets = view.window?.safeAreaInsets ?? .zero
-
-        switch layout {
-        case .fixed:
-            // With iPadOS and macOS, we aim to display content edge-to-edge
-            // since there are no physical notches or Dynamic Island like on the
-            // iPhone.
-            if UIDevice.current.userInterfaceIdiom != .phone {
-                insets = .zero
-            }
-
-        case .reflowable:
-            // On iPhone, the left and right insets only clear the cutouts
-            // along a whole edge, as `LayoutResolver` applies them to the
-            // margins of every page with horizontal text. iPhone Duo reports
-            // its status bar, in the top right corner, as a whole right side.
-            if
-                UIDevice.current.userInterfaceIdiom == .phone,
-                let window = view.window,
-                let cutouts = CutoutInsets.of(window)
-            {
-                insets.left = cutouts.left
-                insets.right = cutouts.right
-                insets.top = max(insets.top, cutouts.top)
-                insets.bottom = max(insets.bottom, cutouts.bottom)
-            }
-
-            let configInset = config.contentInset(for: view.traitCollection.verticalSizeClass)
-            insets.top = max(insets.top, configInset.top)
-            insets.bottom = max(insets.bottom, configInset.bottom)
-        }
-
-        return insets
+        return policy.insets(for: self)
     }
 
     func spreadViewDidLoad(_ spreadView: EPUBSpreadView) async {

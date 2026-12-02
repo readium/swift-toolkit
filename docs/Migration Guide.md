@@ -272,6 +272,66 @@ When you map the `LegacyEPUBPreferences` saved with Readium 3.x to your model ([
 The colors are packed RGB integers, which you can convert with `Color(rawValue:)`. The decoding is lenient: an invalid value drops only its preference, instead of failing to decode all of them.
 
 
+### Content insets
+
+The insets around the publication content are now computed by a `ContentInsetPolicy` given in the navigator configuration, [see the Navigator guide](Guides/Navigator/Navigator.md#content-insets). `VisualNavigatorDelegate.navigatorContentInset(_:)`, `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)` and `EPUBNavigatorViewController.Configuration.contentInset` are removed.
+
+> [!WARNING]
+> Swift doesn't report the implementations of the removed delegate methods: they still compile, but the navigator doesn't call them anymore. Search your code for `navigatorContentInset` and `contentInsetFor:` and move them to a policy.
+
+Replace the `contentInset` configuration with the `minimum` of the `clearingSystemBars(minimum:)` preset:
+
+```diff
+ let config = EPUBNavigatorViewController.Configuration(
+-    contentInset: [
+-        .compact: (top: 20, bottom: 20),
+-        .regular: (top: 44, bottom: 44),
+-    ]
++    reflowableContentInsetPolicy: .clearingSystemBars(minimum: [
++        .compact: (top: 20, bottom: 20),
++        .regular: (top: 44, bottom: 44),
++    ])
+ )
+```
+
+Move the implementations of the delegate methods to the policies of the configuration: `reflowableContentInsetPolicy` and `fixedContentInsetPolicy` for the EPUB navigator, `contentInsetPolicy` for the PDF navigator. Extend a preset with `map(_:)` to keep its handling of the cutouts:
+
+```diff
+-func navigator(_ navigator: EPUBNavigatorViewController, contentInsetFor layout: EPUBLayout) -> UIEdgeInsets? {
+-    guard layout == .reflowable else {
+-        return nil
+-    }
+-    var insets = navigator.view.window?.safeAreaInsets ?? .zero
+-    insets.bottom = max(insets.bottom, 80)
+-    return insets
+-}
++let config = EPUBNavigatorViewController.Configuration(
++    reflowableContentInsetPolicy: .clearingSystemBars().map { insets, _ in
++        var insets = insets
++        insets.bottom = max(insets.bottom, 80)
++        return insets
++    }
++)
+```
+
+On iPhone, the fixed layouts of the EPUB navigator and the PDF documents now only clear the cutouts along a whole edge, such as the notch or the Dynamic Island. From iOS 27.1, this replaces the whole safe area of the window. Before, the safe area is still cleared, except the status bar on iPhones with a Home button. To restore the previous insets:
+
+```swift
+let safeAreaOnIPhone = ContentInsetPolicy { context in
+    guard let view = context.navigator.view, view.traitCollection.userInterfaceIdiom == .phone else {
+        return .zero
+    }
+    return view.window?.safeAreaInsets ?? .zero
+}
+
+let epubConfig = EPUBNavigatorViewController.Configuration(
+    fixedContentInsetPolicy: safeAreaOnIPhone
+)
+let pdfConfig = PDFNavigatorViewController.Configuration(
+    contentInsetPolicy: safeAreaOnIPhone
+)
+```
+
 ## 4.0.0-alpha.3
 
 ### Resource loading errors

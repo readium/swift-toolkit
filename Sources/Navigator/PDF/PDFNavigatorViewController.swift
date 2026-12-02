@@ -40,15 +40,23 @@ open class PDFNavigatorViewController:
         /// The default set of editing actions is `EditingAction.defaultActions`.
         public var editingActions: [EditingAction]
 
+        /// Computes the insets around the pages of the document.
+        ///
+        /// Defaults to `.clearingCutoutEdges`, to display the pages edge to
+        /// edge.
+        public var contentInsetPolicy: ContentInsetPolicy
+
         @MainActor
         public init(
             preferences: PDFPreferences = PDFPreferences(),
             defaults: PDFDefaults = PDFDefaults(),
-            editingActions: [EditingAction] = EditingAction.defaultActions
+            editingActions: [EditingAction] = EditingAction.defaultActions,
+            contentInsetPolicy: ContentInsetPolicy = .clearingCutoutEdges
         ) {
             self.preferences = preferences
             self.defaults = defaults
             self.editingActions = editingActions
+            self.contentInsetPolicy = contentInsetPolicy
         }
     }
 
@@ -837,8 +845,8 @@ extension PDFNavigatorViewController: @preconcurrency PDFViewDelegate {
 }
 
 extension PDFNavigatorViewController: PDFDocumentViewDelegate {
-    func pdfDocumentViewContentInset(_ pdfDocumentView: PDFDocumentView) -> UIEdgeInsets? {
-        delegate?.navigatorContentInset(self)
+    func pdfDocumentViewContentInset(_ pdfDocumentView: PDFDocumentView) -> UIEdgeInsets {
+        config.contentInsetPolicy.insets(for: self)
     }
 
     func pdfDocumentView(_ pdfDocumentView: PDFDocumentView, shouldGoTo destination: PDFDestination) -> Bool {

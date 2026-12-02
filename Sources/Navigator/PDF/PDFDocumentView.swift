@@ -8,7 +8,8 @@ import Foundation
 import PDFKit
 
 @MainActor protocol PDFDocumentViewDelegate: AnyObject {
-    func pdfDocumentViewContentInset(_ pdfDocumentView: PDFDocumentView) -> UIEdgeInsets?
+    /// Returns the insets around the pages of the document.
+    func pdfDocumentViewContentInset(_ pdfDocumentView: PDFDocumentView) -> UIEdgeInsets
 
     /// Called before PDFKit navigates to an internal link destination.
     ///
@@ -37,8 +38,7 @@ public final class PDFDocumentView: PDFView {
         // display any navigation bar above the content (to avoid it jumping when toggling the
         // navigation bars), while still making sure that the content is entirely visible despite
         // the screen notches.
-        // Thefore, we will handle the adjustement manually by only taking the notch area into
-        // account.
+        // Therefore, the insets are computed by the `ContentInsetPolicy` of the navigator.
         documentScrollView?.contentInsetAdjustmentBehavior = .never
     }
 
@@ -98,23 +98,7 @@ public final class PDFDocumentView: PDFView {
     }
 
     private var contentInset: UIEdgeInsets {
-        if let contentInset = documentViewDelegate?.pdfDocumentViewContentInset(self) {
-            return contentInset
-        }
-
-        // We apply the window's safe area insets (representing the system
-        // status bar, but ignoring app bars) on iPhones only because in most
-        // cases we prefer to display the content edge-to-edge.
-        // iPhones are a special case because they are the only devices with a
-        // physical notch (or Dynamic Island) which is included in the window's
-        // safe area insets. Therefore, we must always take it into account to
-        // avoid hiding the content.
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            return window?.safeAreaInsets ?? .zero
-        } else {
-            // Edge-to-edge on macOS and iPadOS.
-            return .zero
-        }
+        documentViewDelegate?.pdfDocumentViewContentInset(self) ?? .zero
     }
 
     override public func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {

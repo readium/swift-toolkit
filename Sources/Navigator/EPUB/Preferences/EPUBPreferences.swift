@@ -161,9 +161,10 @@ public struct EPUBPreferences: ConfigurablePreferences, Sendable {
     ///
     /// The margins are larger when the line length is limited, and never
     /// smaller than the content insets, see
-    /// `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`. Use the content
-    /// insets to keep the text clear of your app's UI. When `nil`,
-    /// `EPUBDefaults.pageMargins` is used, and `1.0` when both are `nil`.
+    /// `EPUBNavigatorViewController.Configuration.reflowableContentInsetPolicy`.
+    /// Use the content insets to keep the text clear of your app's UI. When
+    /// `nil`, `EPUBDefaults.pageMargins` is used, and `1.0` when both are
+    /// `nil`.
     ///
     /// Accepted range: `0.0...`, negative values are replaced with `0.0`.
     /// Suggested range: `0.0...4.0`, with a step of `0.3`.
