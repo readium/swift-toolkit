@@ -155,8 +155,15 @@ public struct EPUBPreferences: ConfigurablePreferences, Sendable {
     /// metadata.
     public var offsetFirstPage: Bool?
 
-    /// Factor applied to the minimal margins on each side of the lines (left
-    /// and right, or top and bottom with vertical text).
+    /// Factor applied to the minimal margins on each side of the lines in the
+    /// reflowable resources (left and right, or top and bottom with vertical
+    /// text).
+    ///
+    /// The margins are larger when the line length is limited, and never
+    /// smaller than the content insets, see
+    /// `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)`. Use the content
+    /// insets to keep the text clear of your app's UI. When `nil`,
+    /// `EPUBDefaults.pageMargins` is used, and `1.0` when both are `nil`.
     ///
     /// Accepted range: `0.0...`, negative values are replaced with `0.0`.
     /// Suggested range: `0.0...4.0`, with a step of `0.3`.

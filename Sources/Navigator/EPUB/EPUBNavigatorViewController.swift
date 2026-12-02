@@ -22,9 +22,11 @@ import WebKit
     /// Returns the content insets that the navigator applies around the content
     /// of a spread with the given `layout`.
     ///
-    /// Implement this method to customize the margins around the publication
-    /// content and to control which areas may be covered by the app's UI or
-    /// system bars.
+    /// Implement this method to keep the content clear of the areas covered
+    /// by the app's UI, such as toolbars, a running head or a page number, or
+    /// by the system bars. The insets belong to the app's layout and are not
+    /// meant to be changed by the user: to let them adjust the white space
+    /// around the text, use the `pageMargins` preference instead.
     ///
     /// Consider the view's safe area insets to prevent notches, the status bar,
     /// or other overlays from obscuring the content.
@@ -92,9 +94,13 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         public var disablePageTurnsWhileScrolling: Bool
 
         /// Content insets used to add some vertical margins around reflowable
-        /// EPUB publications. Note that the margins include the safe area
-        /// insets. To avoid any "jump" when toggling the status bar, provide
-        /// values large enough.
+        /// EPUB publications, for example to leave room for the app's UI. Note
+        /// that the margins include the safe area insets. To avoid any "jump"
+        /// when toggling the status bar, provide values large enough.
+        ///
+        /// These insets are part of the app's layout. The margins at the ends
+        /// of the lines are adjusted by the user with the `pageMargins`
+        /// preference.
         ///
         /// The insets can be configured for each size class to allow smaller
         /// margins on compact screens.
