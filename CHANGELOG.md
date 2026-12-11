@@ -64,6 +64,7 @@ All notable changes to this project will be documented in this file. Take a look
 * Fixed EPUB preferences submitted with `submitPreferences(_:)` while a resource loads, which were sometimes overridden by older ones.
 * `EPUBNavigatorViewController.evaluateJavaScript(_:)` now always waits for the resource to be set up, and fails with `EPUBError.spreadNotLoaded` instead of waiting forever when the resource is removed before it loads.
 * The `EPUBNavigatorViewController` now reports the location of a fixed-layout publication as soon as the current spread is loaded, instead of after the preloaded spreads around it (contributed by [@arimendelow](https://github.com/readium/swift-toolkit/pull/934)).
+* [#946](https://github.com/readium/swift-toolkit/issues/946) Fixed paginated reflowable EPUB resources sometimes opening on their first page instead of the requested location, when the web view was slow to render (contributed by [@Jackolix](https://github.com/readium/swift-toolkit/pull/947)).
 
 
 ## [4.0.0-alpha.3] - 2026-11-16

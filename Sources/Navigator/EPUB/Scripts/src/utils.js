@@ -46,7 +46,6 @@ window.addEventListener(
 );
 
 function onViewportWidthChanged() {
-  viewportWidth = window.innerWidth;
   appendVirtualColumnsIfNeeded();
   snapCurrentPosition();
 }
@@ -89,7 +88,6 @@ function appendVirtualColumnsIfNeeded() {
 
 var lastKnownProgressions;
 var ticking = false;
-var viewportWidth = 0;
 
 /**
  * First and last progressions in range [0 - 1].
@@ -293,7 +291,10 @@ function scrollTo({ left, top, animated } = {}) {
 function snapOffset(offset) {
   const delta = isRTL() ? -1 : 1;
   const value = offset + delta;
-  return value - (value % viewportWidth);
+  // Read live rather than cached by the `ResizeObserver` callback, as the
+  // native side can scroll to the initial location before it runs.
+  const pageWidth = window.innerWidth;
+  return value - (value % pageWidth);
 }
 
 function snapCurrentPosition() {
