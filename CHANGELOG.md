@@ -5,11 +5,65 @@ All notable changes to this project will be documented in this file. Take a look
 
 ## [Unreleased]
 
+### Added
+
+#### Navigator
+
+* New EPUB preferences for reflowable resources:
+    * `optimalLineLength`, `minimalLineLength` and `maximalLineLength` set the number of characters per line, measured in the selected font. The navigator uses them to choose the number of columns and limit the width of the lines, [see the user guide](docs/Guides/Navigator/Preferences.md#line-length-and-margins).
+    * `linkColor` and `visitedColor` change the color of the hyperlinks.
+    * `blendImages`, `darkenImages`, `invertGaiji` and `invertImages` filter the images, [see the user guide](docs/Guides/Navigator/Preferences.md#image-filters).
+    * `fontWidth` changes the width of the glyphs, with the fonts supporting it.
+    * `noRuby` hides the ruby (furigana) annotations in CJK publications.
+* New `settings(for:)` API on the navigators (`Configurable`) to get the settings they would apply with given preferences, without submitting them. Check which settings apply to the current publication with `isApplicable(_:)`, e.g. to disable the controls of a settings screen, [see the user guide](docs/Guides/Navigator/Preferences.md#build-a-user-settings-interface).
+* Japanese publications following the EBPAJ EPUB 3 production guide are now rendered with the iOS fonts, such as Hiragino Mincho and Hiragino Sans, instead of the Windows fonts they reference.
+* New `ContentInsetPolicy` to compute the insets around the publication content, given in the navigator configuration. Extend the `clearingSystemBars(minimum:)` and `clearingCutoutEdges` presets with `map(_:)`, or write your own, [see the user guide](docs/Guides/Navigator/Navigator.md#content-insets).
+
+### Changed
+
+#### Shared
+
+* `Language` is now parsed from its BCP 47 tag, [see the migration guide](docs/Migration%20Guide.md#language).
+
+#### Navigator
+
+* Upgraded Readium CSS to version 2.0.5 in the EPUB navigator, which changes several EPUB preferences, [see the migration guide](docs/Migration%20Guide.md#upgrade-to-readium-css-v2).
+    * Removed the `theme` preference. Build your themes from the `textColor`, `backgroundColor`, `linkColor` and `visitedColor` preferences instead.
+    * Replaced the `imageFilter` preference with `blendImages`, `darkenImages`, `invertGaiji` and `invertImages`, which are applied with any colors.
+    * Removed the `publisherStyles` preference. The preferences take effect as soon as they are set.
+    * Removed the `typeScale` preference.
+    * `columnCount` is now an `Int?`, where `nil` means an automatic number of columns.
+    * `pageMargins` is now a factor applied to the minimal margins on each side of the lines.
+    * `letterSpacing` is no longer halved: `1.0` is now `1rem` instead of `0.5rem`, like in the other Readium toolkits.
+* The EPUB navigator now adapts the number of columns and the length of the lines to the screen size and the font:
+    * The lines are limited to a maximal length by default. Set `maximalLineLength` to `.infinity` to let them take all the available width.
+    * When you request several columns with `columnCount`, fewer columns are displayed if the lines would be shorter than `minimalLineLength`, whose default value depends on the device. Set `minimalLineLength` to `0` to always display the requested number of columns.
+    * In automatic mode (`columnCount = nil`), as many columns as the screen can hold are displayed, instead of at most two.
+    * The line lengths follow the font, its size, weight, width and letter spacing, so a larger font displays fewer columns with about the same number of characters per line.
+* Removed the OpenDyslexic, AccessibleDfA and iA Writer Duospace fonts bundled with the toolkit, [see the migration guide](docs/Migration%20Guide.md#bundled-fonts).
+* SVG documents in the reading order of an EPUB are now rendered as fixed-layout pages, even in a reflowable publication.
+* On iPhone, the fixed layouts (EPUB FXL, PDF, etc.) only clear the cutouts along a whole edge, such as the notch or the Dynamic Island. From iOS 27.1, this replaces the whole safe area of the window, so the pages don't move when the status bar is toggled, [see the migration guide](docs/Migration%20Guide.md#content-insets).
+
+### Removed
+
+#### Navigator
+
+* The `Preferences` types and their values are no longer `Codable`. Persist your own settings model and derive the preferences from it instead, [see the migration guide](docs/Migration%20Guide.md#preferences-are-no-longer-codable).
+* The preferences editors (e.g. `EPUBPreferencesEditor`) are removed. Edit the preferences in your own settings model, and check which settings apply with `navigator.settings(for:)` and `isApplicable(_:)`, [see the migration guide](docs/Migration%20Guide.md#the-preferences-editors-are-removed).
+* `VisualNavigatorDelegate.navigatorContentInset(_:)`, `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)` and `EPUBNavigatorViewController.Configuration.contentInset` are removed. Use a `ContentInsetPolicy` in the navigator configuration instead, [see the migration guide](docs/Migration%20Guide.md#content-insets).
+
 ### Fixed
+
+#### Shared
+
+* `DocumentTypes.supportedUTTypes` now includes the types the system registered for the supported file extensions. Files such as `.cbz` were disabled in the document pickers when another app exported its own type for their extension.
 
 #### Navigator
 
 * The `AudioNavigator` now resumes by itself after the network stalls, instead of stopping until the app returns to the foreground when it is in the background.
+* Fixed EPUB preferences submitted with `submitPreferences(_:)` while a resource loads, which were sometimes overridden by older ones.
+* `EPUBNavigatorViewController.evaluateJavaScript(_:)` now always waits for the resource to be set up, and fails with `EPUBError.spreadNotLoaded` instead of waiting forever when the resource is removed before it loads.
+* The `EPUBNavigatorViewController` now reports the location of a fixed-layout publication as soon as the current spread is loaded, instead of after the preloaded spreads around it (contributed by [@arimendelow](https://github.com/readium/swift-toolkit/pull/934)).
 * [#946](https://github.com/readium/swift-toolkit/issues/946) Fixed paginated reflowable EPUB resources sometimes opening on their first page instead of the requested location, when the web view was slow to render (contributed by [@Jackolix](https://github.com/readium/swift-toolkit/pull/947)).
 
 
@@ -64,7 +118,7 @@ All notable changes to this project will be documented in this file. Take a look
     * `AudioNavigatorDelegate.navigator(_:shouldPlayNextResource:)` is no longer called after the last resource. Use the new `MediaPlaybackState.ended` to detect the end of the publication, [see the migration guide](docs/Migration%20Guide.md#end-of-the-publication).
 * The `PublicationSpeechSynthesizer` picks up its configuration differently:
     * Changing `config` while playing restarts the current utterance with the new configuration, instead of applying it from the next utterance.
-    * An utterance whose language has no voice in `Configuration.voices` is spoken with the best voice of its base language, instead of the default voice of the engine, [see the migration guide](docs/Migration%20Guide.md#text-to-speech-voices).
+    * An utterance whose language has no voice in `Configuration.voices` is spoken with the best voice of its primary language, instead of the default voice of the engine, [see the migration guide](docs/Migration%20Guide.md#text-to-speech-voices).
 
 #### Streamer
 

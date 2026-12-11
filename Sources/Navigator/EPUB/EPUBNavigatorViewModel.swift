@@ -45,10 +45,17 @@ enum EPUBScriptScope {
     /// Reading order rendered by the navigator.
     let readingOrder: EPUBReadingOrder
 
+    /// Layouts of the resources in the `readingOrder`, which determine the
+    /// applicable settings.
+    private let layouts: EPUBLayouts
+
+    /// - Parameter userInterfaceIdiom: Device used to choose the WebKit
+    ///   patch of Readium CSS and the default line lengths.
     convenience init(
         publication: Publication,
         readingOrder: ReadingOrder,
-        config: EPUBNavigatorViewController.Configuration
+        config: EPUBNavigatorViewController.Configuration,
+        userInterfaceIdiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom
     ) {
         let assetsDirectory = Bundle.module.resourceURL!.fileURL!
             .appendingPath("Assets/Static", isDirectory: true)
@@ -65,7 +72,8 @@ enum EPUBScriptScope {
             config: config,
             server: server,
             assetsBaseURL: assetsBaseURL,
-            formatSniffer: formatSniffer
+            formatSniffer: formatSniffer,
+            userInterfaceIdiom: userInterfaceIdiom
         )
 
         if let url = publication.baseURL {
@@ -87,40 +95,18 @@ enum EPUBScriptScope {
         config: EPUBNavigatorViewController.Configuration,
         server: WebViewServer,
         assetsBaseURL: any AbsoluteURL,
-        formatSniffer: FormatSniffer
+        formatSniffer: FormatSniffer,
+        userInterfaceIdiom: UIUserInterfaceIdiom
     ) {
-        var config = config
-
-        if let fontsDir = Bundle.module.resourceURL?.fileURL?.appendingPath("Assets/Static/fonts", isDirectory: true) {
-            config.fontFamilyDeclarations.append(
-                CSSFontFamilyDeclaration(
-                    fontFamily: .openDyslexic,
-                    fontFaces: [
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-Regular.otf", isDirectory: false),
-                            style: .normal, weight: .standard(.normal)
-                        ),
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-Italic.otf", isDirectory: false),
-                            style: .italic, weight: .standard(.normal)
-                        ),
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-Bold.otf", isDirectory: false),
-                            style: .normal, weight: .standard(.bold)
-                        ),
-                        CSSFontFace(
-                            file: fontsDir.appendingPath("OpenDyslexic-BoldItalic.otf", isDirectory: false),
-                            style: .italic, weight: .standard(.bold)
-                        ),
-                    ]
-                ).eraseToAnyHTMLFontFamilyDeclaration()
-            )
-        }
-
         self.publication = publication
+        self.userInterfaceIdiom = userInterfaceIdiom
         self.readingOrder = EPUBReadingOrder(
             readingOrder: readingOrder,
             preferredVariant: config.preferredResourceVariant
+        )
+        layouts = EPUBLayouts(
+            readingOrder: self.readingOrder.links,
+            metadata: publication.metadata
         )
         self.config = config
         editingActions = EditingActionsController(
@@ -131,18 +117,25 @@ enum EPUBScriptScope {
         self.assetsBaseURL = assetsBaseURL
         self.formatSniffer = formatSniffer
         servedFonts = server.serve(config.fontFamilyDeclarations)
+        characterWidthResolver = CharacterWidthResolver(fontFamilyDeclarations: config.fontFamilyDeclarations)
 
         preferences = config.preferences
-        settings = EPUBSettings(publication: publication, config: config)
+        settings = EPUBSettings(
+            preferences: config.preferences,
+            metadata: publication.metadata,
+            layouts: layouts,
+            config: config,
+            userInterfaceIdiom: userInterfaceIdiom
+        )
 
         css = ReadiumCSS(
             layout: CSSLayout(),
-            rsProperties: config.readiumCSSRSProperties,
             baseURL: assetsBaseURL.appendingPath("readium-css", isDirectory: true),
-            fontFamilyDeclarations: config.fontFamilyDeclarations
+            fontFamilyDeclarations: config.fontFamilyDeclarations,
+            isEBPAJ: publication.metadata.isEBPAJ
         )
 
-        css.update(with: settings)
+        css.update(with: settings, userInterfaceIdiom: userInterfaceIdiom)
 
         NotificationCenter.default.addObserver(
             self,
@@ -215,13 +208,20 @@ enum EPUBScriptScope {
         applyPreferences()
     }
 
+    /// Resolves the settings which would be applied with `preferences`.
+    func settings(for preferences: EPUBPreferences) -> EPUBSettings {
+        EPUBSettings(
+            preferences: preferences,
+            metadata: publication.metadata,
+            layouts: layouts,
+            config: config,
+            userInterfaceIdiom: userInterfaceIdiom
+        )
+    }
+
     private func applyPreferences() {
         let oldSettings = settings
-        let newSettings = EPUBSettings(
-            preferences: preferences,
-            publication: publication,
-            config: config
-        )
+        let newSettings = settings(for: preferences)
 
         settings = newSettings
         updateSpread()
@@ -244,21 +244,12 @@ enum EPUBScriptScope {
         }
     }
 
-    func editor(of preferences: EPUBPreferences) -> EPUBPreferencesEditor {
-        EPUBPreferencesEditor(
-            initialPreferences: preferences,
-            publication: publication,
-            readingOrder: readingOrder.links,
-            defaults: config.defaults
-        )
-    }
-
     var readingProgression: ReadingProgression {
         settings.readingProgression
     }
 
-    var theme: Theme {
-        settings.theme
+    var backgroundColor: Color {
+        settings.effectiveBackgroundColor
     }
 
     var scroll: Bool {
@@ -281,13 +272,45 @@ enum EPUBScriptScope {
 
     private(set) var spreadEnabled: Bool = false
     private var viewSize: CGSize?
+    /// Content inset of the reflowable resources, see
+    /// `viewDidLayout(size:reflowableContentInset:)`.
+    private var reflowableContentInset: UIEdgeInsets = .zero
+    private let layoutResolver = LayoutResolver()
 
+    /// Updates the spread for the size the view is about to take.
+    ///
+    /// The CSS layout is not resolved here, as the content insets matching
+    /// this size are not known yet. It is resolved once the view is laid out,
+    /// see `viewDidLayout(size:reflowableContentInset:)`.
     func viewSizeWillChange(_ newSize: CGSize) {
         guard viewSize != newSize else {
             return
         }
         viewSize = newSize
         updateSpread()
+    }
+
+    /// Resolves the CSS layout from the final size and insets of the view, and
+    /// commits it when it changed.
+    ///
+    /// The margins at the ends of the lines can't be smaller than the
+    /// `reflowableContentInset`, the content inset of reflowable resources,
+    /// at the ends of the lines: left and right with horizontal text, top and
+    /// bottom with vertical text. The spread views don't apply it there.
+    func viewDidLayout(
+        size: CGSize,
+        reflowableContentInset: UIEdgeInsets
+    ) {
+        viewSizeWillChange(size)
+        self.reflowableContentInset = reflowableContentInset
+
+        // Most layout passes don't change the layout, for example when the
+        // app toggles its bars, which doesn't change the content inset at the
+        // ends of the lines.
+        guard resolveLayout(with: settings) != resolvedLayout else {
+            return
+        }
+        updateCSS(with: settings, commitNow: true)
     }
 
     private func updateSpread() {
@@ -313,6 +336,9 @@ enum EPUBScriptScope {
 
     private var css: ReadiumCSS
     private let servedFonts: [FileURL: AbsoluteURL]
+
+    /// Device used to choose the WebKit patch of Readium CSS.
+    private let userInterfaceIdiom: UIUserInterfaceIdiom
 
     func injectReadiumCSS<HREF: URLConvertible>(in resource: Resource, at href: HREF) -> Resource {
         guard
@@ -341,9 +367,49 @@ enum EPUBScriptScope {
         }
     }
 
+    /// Layout of the current CSS, resolved from the view size.
+    private(set) var resolvedLayout: LayoutResolver.Layout?
+
+    private let characterWidthResolver: CharacterWidthResolver
+
+    /// Width of one character of the line lengths, in points, as rendered
+    /// with the letter spacing.
+    private func characterWidth(with settings: EPUBSettings) -> Double {
+        characterWidthResolver.characterWidth(
+            in: CharacterWidthResolver.Font(
+                family: settings.fontFamily,
+                fontWeight: settings.fontWeight,
+                fontWidth: settings.fontWidth,
+                fontSize: settings.fontSize
+            ),
+            // The letter spacing is ignored by the stylesheets where the
+            // setting doesn't apply.
+            letterSpacing: settings.isApplicable(\.letterSpacing) ? settings.letterSpacing : nil,
+            bodyZoom: ReadiumCSS.bodyZoom(fontSize: settings.fontSize, userInterfaceIdiom: userInterfaceIdiom),
+            isCJK: settings.cssLayout.stylesheets.isCJK
+        )
+    }
+
+    private func resolveLayout(with settings: EPUBSettings) -> LayoutResolver.Layout? {
+        viewSize.flatMap { size -> LayoutResolver.Layout? in
+            guard size.width > 0, size.height > 0 else { return nil }
+            return layoutResolver.layout(
+                settings: settings,
+                characterWidth: characterWidth(with: settings),
+                viewportSize: size,
+                insets: reflowableContentInset
+            )
+        }
+    }
+
     private func updateCSS(with settings: EPUBSettings, commitNow: Bool) {
         let previous = css
-        css.update(with: settings)
+        resolvedLayout = resolveLayout(with: settings)
+        css.update(
+            with: settings,
+            userInterfaceIdiom: userInterfaceIdiom,
+            resolvedLayout: resolvedLayout
+        )
 
         // HTML resources in the cache have the CSS already injected at the time
         // they were first served. Evict them so that any future resource load
@@ -405,16 +471,22 @@ enum EPUBScriptScope {
 }
 
 private extension EPUBSettings {
+    /// Resolves the settings applied by the navigator, shared by
+    /// `EPUBNavigatorViewModel.init` and `settings(for:)`.
     @MainActor
     init(
-        preferences: EPUBPreferences? = nil,
-        publication: Publication,
-        config: EPUBNavigatorViewController.Configuration
+        preferences: EPUBPreferences,
+        metadata: Metadata,
+        layouts: EPUBLayouts,
+        config: EPUBNavigatorViewController.Configuration,
+        userInterfaceIdiom: UIUserInterfaceIdiom
     ) {
         self.init(
-            preferences: preferences ?? config.preferences,
+            preferences: preferences,
             defaults: config.defaults,
-            metadata: publication.metadata
+            metadata: metadata,
+            layouts: layouts,
+            userInterfaceIdiom: userInterfaceIdiom
         )
 
         // Force-enables scroll when VoiceOver is running, because pagination

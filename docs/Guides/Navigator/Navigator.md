@@ -177,6 +177,36 @@ token = navigator.addObserver(.tap { [weak self] _ in
 
 `DirectionalNavigationAdapter` offers many customization options. Take a look at its API.
 
+## Content insets
+
+The Visual Navigators inset the publication content to keep it clear of the system bars, of the cutouts of the screen (such as a notch or a Dynamic Island) and of your app's UI. A `ContentInsetPolicy` given in the navigator configuration computes these insets:
+
+* The EPUB Navigator uses `reflowableContentInsetPolicy` for the reflowable resources, and `fixedContentInsetPolicy` for the fixed-layout ones.
+* The PDF Navigator uses `contentInsetPolicy`.
+
+Two presets are used by default:
+
+* `.clearingSystemBars(minimum:)` for the reflowable resources clears the status bar, the home indicator and all the cutouts, with a minimal top and bottom inset depending on the vertical size class. On iPhone, its left and right insets only clear the cutouts along a whole edge.
+* `.clearingCutoutEdges` for the fixed layouts and PDF documents only clears the cutouts along a whole edge on iPhone, such as the notch or the Dynamic Island. Other devices display the pages edge to edge.
+
+To leave additional room for your UI, extend a preset with `map(_:)`, which receives the insets it computed. For example, to display a page number below the text of the reflowable resources:
+
+```swift
+let navigator = try EPUBNavigatorViewController(
+    publication: publication,
+    initialLocation: lastReadLocation,
+    config: .init(
+        reflowableContentInsetPolicy: .clearingSystemBars().map { insets, _ in
+            var insets = insets
+            insets.bottom += 24
+            return insets
+        }
+    )
+)
+```
+
+You can also write your own policy with `ContentInsetPolicy { context in ... }`.
+
 ## User preferences
 
 Readium Navigators support user preferences, such as font size or background color. Take a look at [the Preferences API guide](Preferences.md) for more information.

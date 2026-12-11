@@ -70,6 +70,9 @@ class EPUBSpreadView: UIView, Loggable, PageView {
 
     private var spreadLoadTask: Task<Void, Never>?
 
+    /// Set once the view is removed, after which no script is evaluated.
+    private var isCleared = false
+
     required init(
         viewModel: EPUBNavigatorViewModel,
         spread: EPUBSpread,
@@ -125,6 +128,15 @@ class EPUBSpreadView: UIView, Loggable, PageView {
         spreadLoadTask?.cancel()
         spreadLoadTask = nil
 
+        // The gates will never open, so the scripts waiting for them fail
+        // instead of suspending their callers forever.
+        isCleared = true
+        for gate in ScriptGate.allCases {
+            for pending in takeScripts(awaiting: gate) {
+                pending.completion(.failure(EPUBNavigatorViewController.EPUBError.spreadNotLoaded))
+            }
+        }
+
         // Disable JS messages to break WKUserContentController reference.
         disableJSMessages()
     }
@@ -178,19 +190,97 @@ class EPUBSpreadView: UIView, Loggable, PageView {
         fatalError("loadSpread() must be implemented in subclasses")
     }
 
-    /// Evaluates the given JavaScript into the resource's HTML page.
+    /// Stage of the spread setup that a script waits for.
+    enum ScriptGate: CaseIterable {
+        /// The DOM is loaded (`isSpreadLoaded`), for the navigator's own
+        /// scripts, such as the CSS updates.
+        case loaded
+        /// The spread is fully set up (`isSpreadInitialized`), for the scripts
+        /// of the app, which expect the decorations and the initial location
+        /// to be in place.
+        case initialized
+    }
+
+    private struct PendingScript {
+        let script: String
+        let completion: @MainActor (Result<Any, Error>) -> Void
+    }
+
+    /// Scripts waiting for their gate to open, in request order.
+    private var pendingScripts: [ScriptGate: [PendingScript]] = [:]
+
+    /// Evaluates the given JavaScript into the resource's HTML page, once the
+    /// spread passed the given `gate`, then calls `completion` with its result.
+    ///
+    /// The script is handed to WebKit right away when the gate is open, so
+    /// that the scripts requested in one main actor job reach WebKit in that
+    /// order, in all the spreads. The scripts requested before their gate
+    /// opens reach WebKit in request order, before any script requested
+    /// later. Otherwise, an outdated CSS update could revert a newer one.
+    func evaluateScript(
+        _ script: String,
+        inHREF href: AnyURL? = nil,
+        after gate: ScriptGate = .loaded,
+        completion: @escaping @MainActor (Result<Any, Error>) -> Void
+    ) {
+        guard !isCleared else {
+            completion(.failure(EPUBNavigatorViewController.EPUBError.spreadNotLoaded))
+            return
+        }
+
+        let pending = PendingScript(script: script, completion: completion)
+        switch gate {
+        case .loaded where !isSpreadLoaded, .initialized where !isSpreadInitialized:
+            pendingScripts[gate, default: []].append(pending)
+        default:
+            handToWebKit(pending)
+        }
+    }
+
+    /// Evaluates the given JavaScript into the resource's HTML page, once the
+    /// spread passed the given `gate`.
+    ///
+    /// See `evaluateScript(_:inHREF:after:completion:)` for the order of the
+    /// scripts.
     @discardableResult
-    func evaluateScript(_ script: String, inHREF href: AnyURL? = nil) async -> Result<Any, Error> {
-        await spreadLoaded()
+    func evaluateScript(_ script: String, inHREF href: AnyURL? = nil, after gate: ScriptGate = .loaded) async -> Result<Any, Error> {
+        await withCheckedContinuation { continuation in
+            evaluateScript(script, inHREF: href, after: gate) { result in
+                // The completion is isolated to the main actor, like the
+                // awaiting caller, and the result is an immutable Foundation
+                // value.
+                nonisolated(unsafe) let result = result
+                continuation.resume(returning: result)
+            }
+        }
+    }
 
-        log(.trace, "Evaluate script: \(script)")
+    /// Removes and returns the scripts waiting for `gate`, in request order.
+    private func takeScripts(awaiting gate: ScriptGate) -> [PendingScript] {
+        pendingScripts.removeValue(forKey: gate) ?? []
+    }
 
-        do {
-            let res = try await webView.evaluateJavaScript(script)
-            return .success(res ?? ())
-        } catch {
-            log(.error, error)
-            return .failure(error)
+    /// Opens `gate` by handing its waiting scripts to WebKit, in the same
+    /// main actor job as the flag of the gate is set, as a script requested
+    /// in a later job is handed to WebKit right away.
+    private func openGate(_ gate: ScriptGate) {
+        for pending in takeScripts(awaiting: gate) {
+            handToWebKit(pending)
+        }
+    }
+
+    /// Hands `pending` to WebKit synchronously, with the completion handler
+    /// API, to keep the request order.
+    private func handToWebKit(_ pending: PendingScript) {
+        log(.trace, "Evaluate script: \(pending.script)")
+
+        webView.evaluateJavaScript(pending.script) { [self] result, error in
+            if let error {
+                log(.error, error)
+                pending.completion(.failure(error))
+            } else {
+                pending.completion(.success(result ?? ()))
+            }
         }
     }
 
@@ -429,40 +519,18 @@ class EPUBSpreadView: UIView, Loggable, PageView {
         spreadLoadTask?.cancel()
         spreadLoadTask = Task { @MainActor in
             isSpreadLoaded = true
+            openGate(.loaded)
             applySettings()
             await spreadDidLoad()
             await delegate?.spreadViewDidLoad(self)
             isSpreadInitialized = true
-            onSpreadLoadedCallbacks.complete()
+            openGate(.initialized)
             showSpread()
         }
     }
 
     /// To be overriden to customize the behavior after the spread is loaded.
     func spreadDidLoad() async {}
-
-    private let onSpreadLoadedCallbacks = CompletionList()
-
-    /// Awaits for the spread to be fully loaded.
-    func spreadLoaded() async {
-        if isSpreadLoaded {
-            return
-        }
-
-        await withCheckedContinuation { continuation in
-            whenSpreadLoaded {
-                continuation.resume()
-            }
-        }
-    }
-
-    /// Executes the given `callback` when the spread is fully loaded.
-    func whenSpreadLoaded(_ callback: @escaping () -> Void) {
-        let callback = onSpreadLoadedCallbacks.add(callback)
-        if isSpreadLoaded {
-            callback()
-        }
-    }
 
     func showSpread() {
         activityIndicatorView?.stopAnimating()
@@ -543,7 +611,7 @@ class EPUBSpreadView: UIView, Loggable, PageView {
     }
 
     func findFirstVisibleElementLocator() async -> Locator? {
-        let result = await evaluateScript("readium.findFirstVisibleLocator()")
+        let result = await evaluateScript("readium.findFirstVisibleLocator()", after: .initialized)
         do {
             let link = spread.first.link
 
@@ -738,12 +806,9 @@ extension EPUBSpreadView: UIGestureRecognizerDelegate {
 
 private extension EPUBSpreadView {
     func updateActivityIndicator() {
-        switch viewModel.theme {
-        case .dark:
-            createActivityIndicator(color: .white)
-        default:
-            createActivityIndicator(color: .systemGray)
-        }
+        createActivityIndicator(
+            color: viewModel.backgroundColor.isDark ? .white : .systemGray
+        )
     }
 
     func createActivityIndicator(color: UIColor) {

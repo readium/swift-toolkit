@@ -9,12 +9,6 @@ Readium allows users to customize the font family used to render a reflowable EP
 
 iOS ships with a large collection of font families that you can use directly in the EPUB preferences. [Take a look at the Apple catalog of System Fonts](https://developer.apple.com/fonts/system-fonts/).
 
-To improve readability, Readium embeds three additional font families designed for accessibility:
-
-* [OpenDyslexic](https://opendyslexic.org/)
-* [AccessibleDfA](https://github.com/Orange-OpenSource/font-accessible-dfa), by Orange
-* [iA Writer Duospace](https://github.com/iaolo/iA-Fonts/tree/master/iA%20Writer%20Duospace), by iA
-
 You can use all the iOS System Fonts out of the box with the EPUB navigator:
 
 ```swift
@@ -36,21 +30,6 @@ epubNavigator.submitPreferences(EPUBPreferences(
 ```
 
 For your convenience, a number of [recommended fonts](https://readium.org/readium-css/docs/CSS09-default_fonts) are pre-declared in the `FontFamily` type: Iowan Old Style, Palatino, Athelas, Georgia, Helvetica Neue, Seravek and Arial.
-
-## Setting the available font families in the user interface
-
-If you build your settings user interface with the EPUB Preferences Editor, you can customize the list of available font families using `with(supportedValues:)`.
-
-```swift
-epubPreferencesEditor.fontFamily.with(supportedValues: [
-    nil, // A `nil` value means that the original author font will be used.
-    .palatino,
-    .helveticaNeue,
-    .iaWriterDuospace,
-    .accessibleDfA,
-    .openDyslexic
-])
-```
 
 ## How to add custom font families?
 

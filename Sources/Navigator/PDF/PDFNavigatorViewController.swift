@@ -40,15 +40,23 @@ open class PDFNavigatorViewController:
         /// The default set of editing actions is `EditingAction.defaultActions`.
         public var editingActions: [EditingAction]
 
+        /// Computes the insets around the pages of the document.
+        ///
+        /// Defaults to `.clearingCutoutEdges`, to display the pages edge to
+        /// edge.
+        public var contentInsetPolicy: ContentInsetPolicy
+
         @MainActor
         public init(
             preferences: PDFPreferences = PDFPreferences(),
             defaults: PDFDefaults = PDFDefaults(),
-            editingActions: [EditingAction] = EditingAction.defaultActions
+            editingActions: [EditingAction] = EditingAction.defaultActions,
+            contentInsetPolicy: ContentInsetPolicy = .clearingCutoutEdges
         ) {
             self.preferences = preferences
             self.defaults = defaults
             self.editingActions = editingActions
+            self.contentInsetPolicy = contentInsetPolicy
         }
     }
 
@@ -104,9 +112,9 @@ open class PDFNavigatorViewController:
         )
 
         settings = PDFSettings(
+            publication: publication,
             preferences: config.preferences,
-            defaults: config.defaults,
-            metadata: publication.metadata
+            defaults: config.defaults
         )
 
         super.init(nibName: nil, bundle: nil)
@@ -587,11 +595,7 @@ open class PDFNavigatorViewController:
     public private(set) var settings: PDFSettings
 
     public func submitPreferences(_ preferences: PDFPreferences) {
-        let settings = PDFSettings(
-            preferences: preferences,
-            defaults: config.defaults,
-            metadata: publication.metadata
-        )
+        let settings = settings(for: preferences)
         guard settings != self.settings else {
             return
         }
@@ -601,12 +605,17 @@ open class PDFNavigatorViewController:
         delegate?.navigator(self, presentationDidChange: presentation)
     }
 
-    public func editor(of preferences: PDFPreferences) -> PDFPreferencesEditor {
-        PDFPreferencesEditor(
-            initialPreferences: preferences,
-            metadata: publication.metadata,
+    public func settings(for preferences: PDFPreferences) -> PDFSettings {
+        PDFSettings(
+            publication: publication,
+            preferences: preferences,
             defaults: config.defaults
         )
+    }
+
+    @available(*, unavailable, message: "Get the settings with settings(for:) and check PDFSettings.isApplicable(_:), see the migration guide")
+    public func editor(of preferences: PDFPreferences) -> PDFPreferencesEditor {
+        fatalError()
     }
 
     // MARK: - ViewportObservingNavigator
@@ -836,8 +845,8 @@ extension PDFNavigatorViewController: @preconcurrency PDFViewDelegate {
 }
 
 extension PDFNavigatorViewController: PDFDocumentViewDelegate {
-    func pdfDocumentViewContentInset(_ pdfDocumentView: PDFDocumentView) -> UIEdgeInsets? {
-        delegate?.navigatorContentInset(self)
+    func pdfDocumentViewContentInset(_ pdfDocumentView: PDFDocumentView) -> UIEdgeInsets {
+        config.contentInsetPolicy.insets(for: self)
     }
 
     func pdfDocumentView(_ pdfDocumentView: PDFDocumentView, shouldGoTo destination: PDFDestination) -> Bool {

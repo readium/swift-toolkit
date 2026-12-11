@@ -117,12 +117,22 @@ final class EPUBFixedSpreadView: EPUBSpreadView {
             continuation.resume()
         }
         goToContinuations.removeAll()
+
+        // The pages of a fixed-layout spread only change when it loads, so
+        // notify the delegate now. Otherwise the navigator would only
+        // update its location once the preloaded spreads are loaded too.
+        delegate?.spreadViewPagesDidChange(self)
     }
 
-    override func evaluateScript(_ script: String, inHREF href: AnyURL? = nil) async -> Result<Any, any Error> {
+    override func evaluateScript(
+        _ script: String,
+        inHREF href: AnyURL? = nil,
+        after gate: ScriptGate = .loaded,
+        completion: @escaping @MainActor (Result<Any, Error>) -> Void
+    ) {
         let href = href?.string ?? ""
         let script = "spread.eval('\(href)', `\(script.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "`", with: "\\`"))`);"
-        return await super.evaluateScript(script)
+        super.evaluateScript(script, after: gate, completion: completion)
     }
 
     override func convertPointToNavigatorSpace(_ point: CGPoint) -> CGPoint {
