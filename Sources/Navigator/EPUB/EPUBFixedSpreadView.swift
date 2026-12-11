@@ -117,6 +117,11 @@ final class EPUBFixedSpreadView: EPUBSpreadView {
             continuation.resume()
         }
         goToContinuations.removeAll()
+
+        // The pages of a fixed-layout spread only change when it loads, so
+        // notify the delegate now. Otherwise the navigator would only
+        // update its location once the preloaded spreads are loaded too.
+        delegate?.spreadViewPagesDidChange(self)
     }
 
     override func evaluateScript(
