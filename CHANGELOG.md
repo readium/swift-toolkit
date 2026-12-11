@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this file. Take a look
 #### Navigator
 
 * The `AudioNavigator` now resumes by itself after the network stalls, instead of stopping until the app returns to the foreground when it is in the background.
-* The EPUB navigator no longer opens a paginated reflowable resource on its first page instead of the requested location, when the web view is slow to render its first frames.
+* [#946](https://github.com/readium/swift-toolkit/issues/946) Fixed paginated reflowable EPUB resources sometimes opening on their first page instead of the requested location, when the web view was slow to render (contributed by [@Jackolix](https://github.com/readium/swift-toolkit/pull/947)).
 
 
 ## [4.0.0-alpha.3] - 2026-11-16
