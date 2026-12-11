@@ -17,7 +17,7 @@ public enum LCPError: Error, Sendable {
     /// The operation can't be done right now because another License operation is running.
     case licenseIsBusy
 
-    /// An error occured while checking the integrity of the License, it can't be retrieved.
+    /// An error occurred while checking the integrity of the License, it can't be retrieved.
     case licenseIntegrity(LCPClientError)
 
     /// The status of the License is not valid, it can't be used to decrypt the publication.
