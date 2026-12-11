@@ -61,9 +61,8 @@ All notable changes to this project will be documented in this file. Take a look
 #### Navigator
 
 * The `AudioNavigator` now resumes by itself after the network stalls, instead of stopping until the app returns to the foreground when it is in the background.
-* Fixed the audio session of the `AudioNavigator` at the end of a resource, in the background:
-    * The audio session is no longer deactivated when the navigator moves on to the next resource, which removed the Now Playing controls from the lock screen.
-    * The audio session is now deactivated when the playback stops at the end of a resource, held by `navigator(_:shouldPlayNextResource:)` or at the end of the publication.
+* The lock screen controls of the `AudioNavigator` no longer disappear when the playback moves on to the next resource in the background (contributed by [@ddfreiling](https://github.com/readium/swift-toolkit/pull/945)).
+* The `AudioNavigator` now pauses when a resource fails to load, instead of staying in the `.loading` state.
 * Fixed EPUB preferences submitted with `submitPreferences(_:)` while a resource loads, which were sometimes overridden by older ones.
 * `EPUBNavigatorViewController.evaluateJavaScript(_:)` now always waits for the resource to be set up, and fails with `EPUBError.spreadNotLoaded` instead of waiting forever when the resource is removed before it loads.
 * The `EPUBNavigatorViewController` now reports the location of a fixed-layout publication as soon as the current spread is loaded, instead of after the preloaded spreads around it (contributed by [@arimendelow](https://github.com/readium/swift-toolkit/pull/934)).

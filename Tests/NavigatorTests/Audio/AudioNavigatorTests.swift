@@ -105,8 +105,7 @@ enum AudioNavigatorTests {
         @Test("playing on to the next resource never reports a pause", .requiresPlayback)
         func playOnToNextResource() async {
             // Given a position shortly before the end of the first resource.
-            await audiobook.goToResource(at: 0)
-            await audiobook.navigator.seek(to: trackDuration - 0.3)
+            await audiobook.goShortlyBeforeEnd(ofResourceAt: 0)
             let reportCountBeforePlaying = audioSession.reportedPlaying.count
 
             // When playing up to the next resource, then pausing.
@@ -128,8 +127,7 @@ enum AudioNavigatorTests {
             // Given a position shortly before the end of the first resource,
             // and a delegate refusing to play the next one.
             audiobook.playsNextResource = false
-            await audiobook.goToResource(at: 0)
-            await audiobook.navigator.seek(to: trackDuration - 0.3)
+            await audiobook.goShortlyBeforeEnd(ofResourceAt: 0)
 
             // When playing up to the end of the resource.
             audiobook.navigator.play()
@@ -398,6 +396,26 @@ enum AudioNavigatorTests {
             try await Task.sleep(nanoseconds: 500_000_000)
             #expect(audiobook.loadingFailures.count == 1)
         }
+
+        @Test("pauses the playback and releases the audio session", .requiresPlayback)
+        func pausesPlayback() async {
+            // Given a playing audiobook whose last resource cannot be read.
+            let audioSession = RecordingAudioSessionManager()
+            let audiobook = Audiobook(
+                audioSession: audioSession,
+                tracks: .failingTrack(at: lastTrackIndex, .access(.http(.security(nil))))
+            )
+            audiobook.navigator.play()
+            await audioSession.waitForReport(true)
+
+            // When jumping to the failing resource.
+            await audiobook.navigator.go(to: audiobook.navigator.readingOrder[lastTrackIndex])
+
+            // Then the playback is paused, and the audio session is told so.
+            _ = await audiobook.waitForLoadingFailure()
+            await audiobook.waitForPlayback { $0.state == .paused }
+            #expect(audioSession.reportedPlaying.last == false)
+        }
     }
 }
 
@@ -425,6 +443,9 @@ private enum Tracks {
     case missing
     /// Reading the tracks fails with the given error.
     case failing(ReadError)
+    /// Reading the track at the given index fails with the given error, the
+    /// other ones are silent audio files.
+    case failingTrack(at: Int, ReadError)
 }
 
 /// A `Container` whose entries all fail to be read with `error`.
@@ -492,15 +513,23 @@ private extension ReadError {
         (loadingFailuresStream, loadingFailuresContinuation) = AsyncStream.makeStream()
 
         let urls = hrefs.map { AnyURL(string: $0)! }
-        let container: any Container = switch tracks {
-        case .silence:
+        func silentTracks(_ urls: [AnyURL]) -> DataContainer {
             DataContainer(
                 entries: Dictionary(uniqueKeysWithValues: urls.map { ($0, WAV.silence(duration: trackDuration)) })
             )
+        }
+        let container: any Container = switch tracks {
+        case .silence:
+            silentTracks(urls)
         case .missing:
             DataContainer(entries: [:])
         case let .failing(error):
             FailingContainer(entries: Set(urls), error: error)
+        case let .failingTrack(index, error):
+            CompositeContainer(
+                FailingContainer(entries: [urls[index]], error: error),
+                silentTracks(urls.enumerated().filter { $0.offset != index }.map(\.element))
+            )
         }
         let publication = Publication(
             manifest: Manifest(
@@ -538,10 +567,10 @@ private extension ReadError {
         #expect(await navigator.go(to: locator))
     }
 
-    /// Jumps shortly before the end of the last resource, so that playing
-    /// reaches the end of the publication quickly.
-    func goShortlyBeforeEnd() async {
-        await goToResource(at: lastTrackIndex)
+    /// Jumps shortly before the end of the resource at `index`, the last one
+    /// by default, so that playing reaches its end quickly.
+    func goShortlyBeforeEnd(ofResourceAt index: Int = lastTrackIndex) async {
+        await goToResource(at: index)
         await navigator.seek(to: trackDuration - 0.3)
     }
 

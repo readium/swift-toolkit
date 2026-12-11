@@ -775,7 +775,7 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
 
     /// Whether the player paused itself at the end of the current item, and
     /// the end-of-item handler did not run yet.
-    private var hasPlayedToEndOfItemUnhandled: Bool {
+    private var isAwaitingEndOfItemHandling: Bool {
         guard
             !hasReachedEndOfResource,
             player.timeControlStatus == .paused,
@@ -796,7 +796,7 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
     private func reportPlaybackToAudioSession() {
         // At the end of a resource, the end-of-item handler reports the
         // playback once it knows whether it moves on.
-        guard !hasPlayedToEndOfItemUnhandled else {
+        guard !isAwaitingEndOfItemHandling else {
             return
         }
         audioSession.user(self, didChangePlaying: isPlaybackRequested)
@@ -819,6 +819,12 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
             Task { @MainActor [weak self] in
                 guard let self = self else { return }
                 log(.error, "Failed to load the player item: \(String(describing: itemError))")
+                if self.hasFailedItem {
+                    // The player keeps waiting to play a failed item, which
+                    // never recovers on its own. Pausing releases the audio
+                    // session and stops reporting the playback as loading.
+                    self.pause()
+                }
                 guard !self.didReportLoadingError else {
                     return
                 }
@@ -1007,6 +1013,9 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
             if pendingSeek?.id == seekID {
                 pendingSeek = nil
                 playbackDidChange()
+                // The paused player doesn't report it, so the audio session
+                // would stay active otherwise.
+                reportPlaybackToAudioSession()
             }
             return false
         }
