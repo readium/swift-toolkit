@@ -2,7 +2,335 @@
 
 All migration steps necessary in reading apps to upgrade to major versions of the Swift Readium toolkit will be documented in this file.
 
-<!-- ## Unreleased -->
+## Unreleased
+
+### Language
+
+`Language` is now parsed from its BCP 47 tag. Create a language with its tag, and read it with `tag`.
+
+```diff
+-let language = Language(code: .bcp47("en-US"))
++let language = Language("en-US")
+-let tag = language.code.bcp47
++let tag = language.tag
+```
+
+`removingRegion()` is renamed to `primaryLanguage`, with the same behaviour. For example, to select a TTS voice for all the regions of its language:
+
+```diff
+-synthesizer.config.voices[voice.language.removingRegion()] = voice.id
++synthesizer.config.voices[voice.language.primaryLanguage] = voice.id
+```
+
+### Changes in the Preferences API
+
+#### Preferences are no longer `Codable`
+
+`EPUBPreferences`, `PDFPreferences`, `AudioPreferences` and their value types (`Color`, `FontFamily`, `Fit`, `Spread`, etc.) are no longer `Codable`. Persisting the navigator preferences made them a storage format, which broke whenever a preference changed in Readium, and they rarely map 1-1 to the settings shown to your users (a theme, a dual-page toggle).
+
+Your app now owns its settings model, which it persists the way it wants, and derives the preferences from it before submitting them to the navigator.
+
+```swift
+struct ReaderSettings: Codable {
+    var fontSize: Double?
+    var scroll: Bool?
+    var language: String?
+
+    func preferences() -> EPUBPreferences {
+        EPUBPreferences(
+            fontSize: fontSize,
+            language: language.map { Language($0) },
+            scroll: scroll
+        )
+    }
+}
+```
+
+`ConfigurablePreferences.merging(_:)` and the `filterPublicationPreferences()` / `filterSharedPreferences()` methods of the `Preferences` types are removed. Store the preferences specific to a publication in your own model, [see the user guide](Guides/Navigator/Preferences.md#preferences-specific-to-a-publication) for the list.
+
+##### Migrating the saved preferences
+
+If you were directly persisting the preferences from Readium 3.x, you will need to migrate them to your own alternative model.
+
+To read the preferences persisted with Readium 3.x, decode them once with `LegacyEPUBPreferences`, `LegacyPDFPreferences` or `LegacyAudioPreferences`. Then map them to your model, save it and delete the old data.
+
+These types are snapshots of the 3.x `Preferences`: they hold the values as they were saved, including the removed preferences such as `theme` or `publisherStyles`, with their own nested types. See [Saved preferences](#saved-preferences) for the equivalent of the removed EPUB preferences.
+
+```swift
+if let data = UserDefaults.standard.data(forKey: "epubPreferences") {
+    let legacy = try JSONDecoder().decode(LegacyEPUBPreferences.self, from: data)
+    let settings = ReaderSettings(
+        fontSize: legacy.fontSize,
+        scroll: legacy.scroll,
+        language: legacy.language
+    )
+    try save(settings)
+    UserDefaults.standard.removeObject(forKey: "epubPreferences")
+}
+```
+
+The `Legacy*Preferences` types will be removed in a future major version.
+
+#### The preferences editors are removed
+
+The preferences editors (e.g. `EPUBPreferencesEditor`) are removed, now that `Preferences` are not codable anymore. Your app owns the values chosen by the user in its settings model, so edit them as you see fit. The toolkit only tells which settings apply.
+
+To check if a setting applies, get the settings that the navigator would apply with your preferences with `navigator.settings(for:)`, then call `isApplicable(_:)` on them. The navigator resolves them without changing its presentation. `isApplicable(_:)` on the settings replaces the `isEffective` property of the editors.
+
+For example, a toggle for the scroll mode was built from `editor.scroll`, and its `commit` closure saved and submitted `editor.preferences`. It now edits your settings model, which you save and submit when it changes, and receives the settings resolved once for the whole screen with `navigator.settings(for:)`:
+
+```diff
+ struct ScrollToggle: View {
+-    let preference: AnyPreference<Bool>
+-    let commit: () -> Void
++    @Binding var settings: ReaderSettings
++    let navigatorSettings: EPUBSettings
+ 
+     var body: some View {
+         Toggle("Scroll", isOn: Binding(
+-            get: { preference.value ?? preference.effectiveValue },
+-            set: {
+-                preference.set($0)
+-                commit()
+-            }
++            get: { settings.scroll ?? navigatorSettings.scroll },
++            set: { settings.scroll = $0 }
+         ))
+-        .disabled(!preference.isEffective)
++        .disabled(!navigatorSettings.isApplicable(\.scroll))
+     }
+ }
+```
+
+`isApplicable(_:)` tells whether a setting would apply if it was set. Unlike the `isEffective` property of the editors, it doesn't check whether the preference is set: for example, `textColor` is applicable in a reflowable publication even when unset.
+
+The ranges, steps, supported values and formatting of the editors are choices of your user interface. The documentation of each property of the `Preferences` types suggests a range, a step and a starting value. There's no replacement for the `effectiveValue` of a preference: display the setting resolved by `settings(for:)`, or a starting value when it is `nil`. See [the user guide](Guides/Navigator/Preferences.md#build-a-user-settings-interface) for a complete example.
+
+### Upgrade to Readium CSS v2
+
+The EPUB navigator now uses Readium CSS v2. Several EPUB preferences are replaced or removed.
+
+#### Readium CSS properties
+
+The Readium CSS properties are now internal to the EPUB navigator, which sets them from the EPUB preferences. `EPUBNavigatorViewController.Configuration.readiumCSSRSProperties` is removed, as well as the `CSSRSProperties` and `CSSUserProperties` types.
+
+If you customized the Readium CSS reading system properties, use the EPUB preferences or defaults instead.
+
+#### Column count
+
+`columnCount` is now an `Int?` instead of a `ColumnCount` enum, to support any number of columns. Use `nil` for an automatic number of columns, depending on the viewport size.
+
+```diff
+-preferences.columnCount = .auto
++preferences.columnCount = nil
+-preferences.columnCount = .two
++preferences.columnCount = 2
+```
+
+#### Line length and page margins
+
+The EPUB navigator now computes the number of columns and the line length of reflowable resources from the viewport size, the font and the new `optimalLineLength`, `minimalLineLength` and `maximalLineLength` preferences. They are numbers of characters per line, measured in the selected font, with default values depending on the device. `pageMargins` is now a factor applied to the minimal margins on each side of the lines, which are larger when the line length is limited. See [the Preferences guide](Guides/Navigator/Preferences.md#line-length-and-margins) for details.
+
+By default, the lines are now limited to a maximal length, so wide screens display more columns or larger margins. They also have a minimal length, so fewer columns than the requested `columnCount` are displayed when the lines would be shorter than the minimal length. To let the lines take all the available width when you don't set the `maximalLineLength` preference, set its default value to `.infinity`. To always display the requested number of columns, set the default value of `minimalLineLength` to `0`:
+
+```swift
+let navigator = try EPUBNavigatorViewController(
+    publication: publication,
+    initialLocation: locator,
+    config: .init(
+        defaults: EPUBDefaults(
+            maximalLineLength: .infinity,
+            minimalLineLength: 0
+        )
+    )
+)
+```
+
+#### Themes
+
+The `theme` preference is removed from `EPUBPreferences`. Instead, a theme is a set of color preferences that your app applies together: `textColor` and `backgroundColor`, plus the new `linkColor` and `visitedColor`.
+
+A color preference which is set overrides the colors of the publication. When unset, the colors of the publication are kept, so the previous `light` theme is the same as leaving the four colors unset.
+
+To rebuild a theme picker in your app, these are the colors of the legacy themes:
+
+| Theme   | `textColor` | `backgroundColor` | `linkColor` | `visitedColor` |
+|---------|-------------|-------------------|-------------|----------------|
+| `light` | unset       | unset             | unset       | unset          |
+| `sepia` | `#121212`   | `#FAF4E8`         | unset       | unset          |
+| `dark`  | `#FEFEFE`   | `#000000`         | `#63CAFF`   | `#0099E5`      |
+
+```diff
+-preferences.theme = .dark
++preferences.textColor = Color(hex: "#FEFEFE")
++preferences.backgroundColor = Color(hex: "#000000")
++preferences.linkColor = Color(hex: "#63CAFF")
++preferences.visitedColor = Color(hex: "#0099E5")
+```
+
+See [the Preferences guide](Guides/Navigator/Preferences.md#colors-and-themes) for an example of themes applied to the preferences.
+
+The previous dark theme also inverted the gaiji (images used for the characters missing from the fonts in Japanese publications), unless the images were darkened. Set `invertGaiji` to `true` along with your dark colors to keep them readable.
+
+
+#### Image filters
+
+`EPUBPreferences.imageFilter` is replaced with four independent preferences.
+
+* `blendImages` blends the images with the background color when `true`.
+* `darkenImages` reduces the brightness of the images by a percentage, from `0.0` to `1.0`.
+* `invertGaiji` inverts the colors of the gaiji only (the images used for the characters missing from the fonts in Japanese publications) when `true`.
+* `invertImages` inverts the colors of the images when `true`.
+
+To get the same rendering as the previous filters:
+
+```diff
+-preferences.imageFilter = .darken
++preferences.darkenImages = 0.2
+-preferences.imageFilter = .invert
++preferences.invertImages = true
+```
+
+The previous filters were applied only with the dark theme, while the new preferences are applied with any colors. To keep the previous behavior, set them only together with the colors of your dark theme.
+
+#### Publisher styles
+
+The `publisherStyles` preference is removed from `EPUBPreferences`.
+
+The publisher styles are kept as long as the related preferences are unset. Preferences such as `textAlign`, `lineHeight`, or `wordSpacing` take effect as soon as they are set, so you can remove any toggle for the publisher styles from your user interface. To restore the publisher styles, reset these preferences to `nil`.
+
+```diff
+ let preferences = EPUBPreferences(
+-    publisherStyles: false,
+     textAlign: .justify
+ )
+```
+
+#### Other preference changes
+
+* The `typeScale` preference is removed from `EPUBPreferences`, without replacement.
+* `ligatures` now applies to left-to-right languages too, instead of only right-to-left ones. The ligatures are rendered by default.
+* `letterSpacing` now applies to CJK languages too, and `wordSpacing` to right-to-left languages.
+* The suggested starting value of `lineHeight` is `1.5` instead of `1.2`, which is the default line height for Latin scripts.
+* `letterSpacing` is no longer halved. It is now a length in multiples of the root font size (`rem`), sent as-is to Readium CSS. `1.0` is now `1rem` instead of `0.5rem`, matching the other Readium toolkits.
+
+#### Bundled fonts
+
+The toolkit no longer bundles the additional font families ([OpenDyslexic](https://opendyslexic.org/), [AccessibleDfA](https://github.com/Orange-OpenSource/font-accessible-dfa) and [iA Writer Duospace](https://github.com/iaolo/iA-Fonts)).
+
+To keep offering some of them, add their font files to your app target and declare them in `EPUBNavigatorViewController.Configuration.fontFamilyDeclarations`.
+
+```swift
+extension FontFamily {
+    static let openDyslexic: FontFamily = "OpenDyslexic"
+}
+
+let fonts = FileURL(url: Bundle.main.resourceURL!)!
+let navigator = try EPUBNavigatorViewController(
+    publication: publication,
+    initialLocation: locator,
+    config: .init(
+        fontFamilyDeclarations: [
+            CSSFontFamilyDeclaration(
+                fontFamily: .openDyslexic,
+                fontFaces: [
+                    CSSFontFace(
+                        file: fonts.appendingPath("OpenDyslexic-Regular.otf", isDirectory: false),
+                        style: .normal, weight: .standard(.normal)
+                    ),
+                    CSSFontFace(
+                        file: fonts.appendingPath("OpenDyslexic-Italic.otf", isDirectory: false),
+                        style: .italic, weight: .standard(.normal)
+                    ),
+                    CSSFontFace(
+                        file: fonts.appendingPath("OpenDyslexic-Bold.otf", isDirectory: false),
+                        style: .normal, weight: .standard(.bold)
+                    ),
+                    CSSFontFace(
+                        file: fonts.appendingPath("OpenDyslexic-BoldItalic.otf", isDirectory: false),
+                        style: .italic, weight: .standard(.bold)
+                    ),
+                ]
+            ).eraseToAnyHTMLFontFamilyDeclaration(),
+        ]
+    )
+)
+```
+
+See [the EPUB fonts guide](Guides/Navigator/EPUB%20Fonts.md) for more details.
+
+#### Saved preferences
+
+When you map the `LegacyEPUBPreferences` saved with Readium 3.x to your model ([see above](#migrating-the-saved-preferences)), these are the equivalents of the removed preferences, to keep the rendering they had:
+
+* `columnCount`: `.auto` becomes `nil`, `.one` and `.two` become `1` and `2`.
+* `imageFilter`: with the dark theme, `.darken` becomes `darkenImages = 0.2` and `.invert` becomes `invertImages = true`. With another theme, drop the filter, as it was not applied.
+* `theme`: `.dark` and `.sepia` become the colors listed [above](#themes), and `.light` leaves the colors unset. The `textColor` and `backgroundColor` saved along with the theme took precedence over its colors. `.dark` also inverted the gaiji (`invertGaiji = true`), unless `imageFilter` was `.darken`.
+* `publisherStyles`: when `true`, drop the preferences it disabled (`hyphens`, `letterSpacing`, `ligatures`, `lineHeight`, `paragraphIndent`, `paragraphSpacing`, `textAlign` and `wordSpacing`), as they now apply as soon as they are set. When `false` or missing, keep them. If your app kept the default `EPUBDefaults.publisherStyles` (`true`), these preferences saved without an explicit `publisherStyles` were ignored and will now be applied.
+* `typeScale` has no equivalent.
+
+The colors are packed RGB integers, which you can convert with `Color(rawValue:)`. The decoding is lenient: an invalid value drops only its preference, instead of failing to decode all of them.
+
+
+### Content insets
+
+The insets around the publication content are now computed by a `ContentInsetPolicy` given in the navigator configuration, [see the Navigator guide](Guides/Navigator/Navigator.md#content-insets). `VisualNavigatorDelegate.navigatorContentInset(_:)`, `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)` and `EPUBNavigatorViewController.Configuration.contentInset` are removed.
+
+> [!WARNING]
+> Swift doesn't report the implementations of the removed delegate methods: they still compile, but the navigator doesn't call them anymore. Search your code for `navigatorContentInset` and `contentInsetFor:` and move them to a policy.
+
+Replace the `contentInset` configuration with the `minimum` of the `clearingSystemBars(minimum:)` preset:
+
+```diff
+ let config = EPUBNavigatorViewController.Configuration(
+-    contentInset: [
+-        .compact: (top: 20, bottom: 20),
+-        .regular: (top: 44, bottom: 44),
+-    ]
++    reflowableContentInsetPolicy: .clearingSystemBars(minimum: [
++        .compact: (top: 20, bottom: 20),
++        .regular: (top: 44, bottom: 44),
++    ])
+ )
+```
+
+Move the implementations of the delegate methods to the policies of the configuration: `reflowableContentInsetPolicy` and `fixedContentInsetPolicy` for the EPUB navigator, `contentInsetPolicy` for the PDF navigator. Extend a preset with `map(_:)` to keep its handling of the cutouts:
+
+```diff
+-func navigator(_ navigator: EPUBNavigatorViewController, contentInsetFor layout: EPUBLayout) -> UIEdgeInsets? {
+-    guard layout == .reflowable else {
+-        return nil
+-    }
+-    var insets = navigator.view.window?.safeAreaInsets ?? .zero
+-    insets.bottom = max(insets.bottom, 80)
+-    return insets
+-}
++let config = EPUBNavigatorViewController.Configuration(
++    reflowableContentInsetPolicy: .clearingSystemBars().map { insets, _ in
++        var insets = insets
++        insets.bottom = max(insets.bottom, 80)
++        return insets
++    }
++)
+```
+
+On iPhone, the fixed layouts of the EPUB navigator and the PDF documents now only clear the cutouts along a whole edge, such as the notch or the Dynamic Island. From iOS 27.1, this replaces the whole safe area of the window. Before, the safe area is still cleared, except the status bar on iPhones with a Home button. To restore the previous insets:
+
+```swift
+let safeAreaOnIPhone = ContentInsetPolicy { context in
+    guard let view = context.navigator.view, view.traitCollection.userInterfaceIdiom == .phone else {
+        return .zero
+    }
+    return view.window?.safeAreaInsets ?? .zero
+}
+
+let epubConfig = EPUBNavigatorViewController.Configuration(
+    fixedContentInsetPolicy: safeAreaOnIPhone
+)
+let pdfConfig = PDFNavigatorViewController.Configuration(
+    contentInsetPolicy: safeAreaOnIPhone
+)
+```
 
 ## 4.0.0-alpha.3
 
@@ -101,7 +429,7 @@ For the same reason, we recommend setting the `media` once all its metadata is a
 
 `PublicationSpeechSynthesizer.Configuration.voiceIdentifier` is replaced by `voices`, which selects a voice per language. A voice is identified by a `TTSVoice.ID` instead of a `String`.
 
-The voice used to apply to every utterance, whatever its language. It now only speaks the utterances of its language, and the other ones are spoken with the best voice of their language. To restore a voice identifier stored with the previous version, key it by the base language of the voice so that it applies to all its regions:
+The voice used to apply to every utterance, whatever its language. It now only speaks the utterances of its language, and the other ones are spoken with the best voice of their language. To restore a voice identifier stored with the previous version, key it by the primary language of the voice so that it applies to all its regions:
 
 ```swift
 // Before
@@ -109,7 +437,7 @@ synthesizer.config.voiceIdentifier = storedIdentifier
 
 // After
 if let voice = synthesizer.voice(withID: TTSVoice.ID(storedIdentifier)) {
-    synthesizer.config.voices[voice.language.removingRegion()] = voice.id
+    synthesizer.config.voices[voice.language.primaryLanguage] = voice.id
 }
 ```
 
@@ -805,33 +1133,33 @@ If you integrated the EPUB navigator from a previous version, follow these steps
 
 Please refer to the following table for the correspondence between legacy settings (from `UserSettings`) and new ones (`EPUBPreferences`).
 
-| **Legacy**          | **New**                                                |
-|---------------------|--------------------------------------------------------|
-| `appearance`        | `theme`                                                |
-| `backgroundColor`   | `backgroundColor`                                      |
-| `columnCount`       | `columnCount` (reflowable) and `spread` (fixed-layout) |
-| `fontFamily`        | `fontFamily`                                           |
-| `fontOverride`      | N/A (handled automatically)                            |
-| `fontSize`          | `fontSize`                                             |
-| `hyphens`           | `hyphens`                                              |
-| `letterSpacing`     | `letterSpacing`                                        |
-| `lineHeight`        | `lineHeight`                                           |
-| `pageMargins`       | `pageMargins`                                          |
-| `paragraphMargins`  | `paragraphSpacing`                                     |
-| `publisherDefaults` | `publisherStyles`                                      |
-| `textAlignment`     | `textAlign`                                            |
-| `textColor`         | `textColor`                                            |
-| `verticalScroll`    | `scroll`                                               |
-| `wordSpacing`       | `wordSpacing`                                          |
-| N/A                 | `fontWeight`                                           |
-| N/A                 | `imageFilter`                                          |
-| N/A                 | `language`                                             |
-| N/A                 | `ligatures`                                            |
-| N/A                 | `paragraphIndent`                                      |
-| N/A                 | `readingProgression`                                   |
-| N/A                 | `textNormalization`                                    |
-| N/A                 | `typeScale`                                            |
-| N/A                 | `verticalText`                                         |
+| **Legacy**          | **New**                                                         |
+|---------------------|-----------------------------------------------------------------|
+| `appearance`        | `theme` (replaced by the color preferences in 4.0)              |
+| `backgroundColor`   | `backgroundColor`                                               |
+| `columnCount`       | `columnCount` (reflowable) and `spread` (fixed-layout)          |
+| `fontFamily`        | `fontFamily`                                                    |
+| `fontOverride`      | N/A (handled automatically)                                     |
+| `fontSize`          | `fontSize`                                                      |
+| `hyphens`           | `hyphens`                                                       |
+| `letterSpacing`     | `letterSpacing`                                                 |
+| `lineHeight`        | `lineHeight`                                                    |
+| `pageMargins`       | `pageMargins`                                                   |
+| `paragraphMargins`  | `paragraphSpacing`                                              |
+| `publisherDefaults` | `publisherStyles` (removed in 4.0)                              |
+| `textAlignment`     | `textAlign`                                                     |
+| `textColor`         | `textColor`                                                     |
+| `verticalScroll`    | `scroll`                                                        |
+| `wordSpacing`       | `wordSpacing`                                                   |
+| N/A                 | `fontWeight`                                                    |
+| N/A                 | `imageFilter` (replaced by the image filter preferences in 4.0) |
+| N/A                 | `language`                                                      |
+| N/A                 | `ligatures`                                                     |
+| N/A                 | `paragraphIndent`                                               |
+| N/A                 | `readingProgression`                                            |
+| N/A                 | `textNormalization`                                             |
+| N/A                 | `typeScale` (removed in 4.0)                                    |
+| N/A                 | `verticalText`                                                  |
 
 ### Edge tap and keyboard navigation
 

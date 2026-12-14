@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<title>Line length probe</title>
+</head>
+<body>
+<!-- 100 zeros on one line. The line lengths count the default 0 glyph (the CSS ch unit), so the oldstyle proportional figures set by Readium CSS on body are turned off. -->
+<p><span id="zeros" style="white-space: nowrap; font-variant-numeric: normal">0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000</span></p>
+<!-- 100 full-width ideographs on one line, counted with the CJK stylesheets. 水 defines the CSS ic unit. In Japanese, like a CJK publication: with another language, WebKit falls back on a font whose ideographs are wider than 1em. -->
+<p xml:lang="ja" lang="ja"><span id="ideographs" style="white-space: nowrap">水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水</span></p>
+<!-- 100px wide, to check the scale of the rects. -->
+<div id="ruler" style="width: 100px; height: 1px"></div>
+</body>
+</html>

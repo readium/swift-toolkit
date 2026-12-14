@@ -14,7 +14,7 @@ import UIKit
 
 class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNavigatorDelegate {
     private let model: AudiobookViewModel
-    private let preferencesStore: AnyUserPreferencesStore<AudioPreferences>
+    private let settingsStore: UserSettingsStore<AudioUserSettings>
 
     init(
         publication: Publication,
@@ -23,9 +23,9 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
         books: BookRepository,
         bookmarks: BookmarkRepository,
         initialPreferences: AudioPreferences,
-        preferencesStore: AnyUserPreferencesStore<AudioPreferences>
+        settingsStore: UserSettingsStore<AudioUserSettings>
     ) {
-        self.preferencesStore = preferencesStore
+        self.settingsStore = settingsStore
 
         let navigator = AudioNavigator(
             publication: publication,
@@ -81,17 +81,16 @@ class AudiobookViewController: ReaderViewController<AudioNavigator>, AudioNaviga
             let userPrefs = await UserPreferences(
                 model: UserPreferencesViewModel(
                     bookId: bookId,
-                    preferences: try! preferencesStore.preferences(for: bookId),
-                    configurable: navigator,
-                    store: preferencesStore
+                    publication: publication,
+                    navigator: navigator.eraseToAnyConfigurable(),
+                    settings: try! settingsStore.settings(for: bookId),
+                    store: settingsStore
                 ),
                 onClose: { [weak self = self] in
                     self?.dismiss(animated: true)
                 }
             )
-            let vc = UIHostingController(rootView: userPrefs)
-            vc.modalPresentationStyle = .formSheet
-            present(vc, animated: true)
+            presentUserPreferencesSheet(userPrefs)
         }
     }
 

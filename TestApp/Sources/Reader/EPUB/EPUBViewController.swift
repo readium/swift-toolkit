@@ -17,7 +17,7 @@ public extension FontFamily {
 }
 
 class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController> {
-    private let preferencesStore: AnyUserPreferencesStore<EPUBPreferences>
+    private let settingsStore: UserSettingsStore<EPUBUserSettings>
 
     init(
         publication: Publication,
@@ -27,7 +27,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
         bookmarks: BookmarkRepository,
         highlights: HighlightRepository,
         initialPreferences: EPUBPreferences,
-        preferencesStore: AnyUserPreferencesStore<EPUBPreferences>
+        settingsStore: UserSettingsStore<EPUBUserSettings>
     ) throws {
         var templates = HTMLDecorationTemplate.defaultTemplates()
         templates[.pageList] = .pageList
@@ -63,7 +63,7 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
             )
         )
 
-        self.preferencesStore = preferencesStore
+        self.settingsStore = settingsStore
 
         super.init(navigator: navigator, publication: publication, bookId: bookId, books: books, bookmarks: bookmarks, highlights: highlights)
 
@@ -75,17 +75,16 @@ class EPUBViewController: VisualReaderViewController<EPUBNavigatorViewController
             let userPrefs = await UserPreferences(
                 model: UserPreferencesViewModel(
                     bookId: bookId,
-                    preferences: try! preferencesStore.preferences(for: bookId),
-                    configurable: navigator,
-                    store: preferencesStore
+                    publication: publication,
+                    navigator: navigator.eraseToAnyConfigurable(),
+                    settings: try! settingsStore.settings(for: bookId),
+                    store: settingsStore
                 ),
                 onClose: { [weak self = self] in
                     self?.dismiss(animated: true)
                 }
             )
-            let vc = UIHostingController(rootView: userPrefs)
-            vc.modalPresentationStyle = .formSheet
-            present(vc, animated: true)
+            presentUserPreferencesSheet(userPrefs)
         }
     }
 

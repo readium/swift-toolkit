@@ -16,37 +16,13 @@ import WebKit
     // MARK: - WebView Customization
 
     func navigator(_ navigator: EPUBNavigatorViewController, setupUserScripts userContentController: WKUserContentController)
-
-    // MARK: - Layout
-
-    /// Returns the content insets that the navigator applies around the content
-    /// of a spread with the given `layout`.
-    ///
-    /// Implement this method to customize the margins around the publication
-    /// content and to control which areas may be covered by the app's UI or
-    /// system bars.
-    ///
-    /// Consider the view's safe area insets to prevent notches, the status bar,
-    /// or other overlays from obscuring the content.
-    ///
-    /// This method takes precedence over `navigatorContentInset(_:)`, and offer
-    /// per-layout tuning to support publications mixing reflowable and fixed-
-    /// layout resources.
-    ///
-    /// - Returns: The insets to apply, or `nil` to fall back on
-    ///   `navigatorContentInset(_:)`, then on the navigator's default
-    ///   behavior.
-    func navigator(_ navigator: EPUBNavigatorViewController, contentInsetFor layout: EPUBLayout) -> UIEdgeInsets?
 }
 
 public extension EPUBNavigatorDelegate {
     func navigator(_ navigator: EPUBNavigatorViewController, setupUserScripts userContentController: WKUserContentController) {}
-
-    func navigator(_ navigator: EPUBNavigatorViewController, contentInsetFor layout: EPUBLayout) -> UIEdgeInsets? {
-        nil
-    }
 }
 
+@available(*, unavailable, message: "Use EPUBNavigatorViewController.Configuration.reflowableContentInsetPolicy instead, see the migration guide")
 public typealias EPUBContentInsets = (top: CGFloat, bottom: CGFloat)
 
 open class EPUBNavigatorViewController: InputObservableViewController,
@@ -58,8 +34,8 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         /// properly unlocked using a Content Protection.
         case publicationRestricted
 
-        /// Returned when calling evaluateJavaScript() before a resource is
-        /// loaded.
+        /// Returned when calling `evaluateJavaScript(_:)` without a visible
+        /// resource, or when the resource is removed before the script runs.
         case spreadNotLoaded
     }
 
@@ -82,18 +58,17 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         /// Disables horizontal page turning when scroll is enabled.
         public var disablePageTurnsWhileScrolling: Bool
 
-        /// Content insets used to add some vertical margins around reflowable
-        /// EPUB publications. Note that the margins include the safe area
-        /// insets. To avoid any "jump" when toggling the status bar, provide
-        /// values large enough.
+        /// Computes the insets around the spreads of reflowable resources,
+        /// for example to leave room for the app's UI.
         ///
-        /// The insets can be configured for each size class to allow smaller
-        /// margins on compact screens.
+        /// Defaults to `.clearingSystemBars()`.
+        public var reflowableContentInsetPolicy: ContentInsetPolicy
+
+        /// Computes the insets around the spreads of fixed-layout resources.
         ///
-        /// For more control, implement the `navigator(_:contentInsetFor:)` or
-        /// `navigatorContentInset(_:)` delegate methods, which take precedence
-        /// over this configuration property when implemented.
-        public var contentInset: [UIUserInterfaceSizeClass: EPUBContentInsets]
+        /// Defaults to `.clearingCutoutEdges`, to display the pages edge to
+        /// edge.
+        public var fixedContentInsetPolicy: ContentInsetPolicy
 
         /// Number of positions (as in `Publication.positionList`) to preload before the current page.
         public var preloadPreviousPositionCount: Int
@@ -119,11 +94,6 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         /// Additional font families which will be available in the preferences.
         public var fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration]
 
-        /// Readium CSS reading system settings.
-        ///
-        /// See https://readium.org/readium-css/docs/CSS19-api.html#reading-system-styles
-        public var readiumCSSRSProperties: CSSRSProperties
-
         /// Logs the state changes when true.
         public var debugState: Bool
 
@@ -133,37 +103,37 @@ open class EPUBNavigatorViewController: InputObservableViewController,
             defaults: EPUBDefaults = EPUBDefaults(),
             editingActions: [EditingAction] = EditingAction.defaultActions,
             disablePageTurnsWhileScrolling: Bool = false,
-            contentInset: [UIUserInterfaceSizeClass: EPUBContentInsets] = [
-                .compact: (top: 34, bottom: 34),
-                .regular: (top: 62, bottom: 62),
-            ],
+            reflowableContentInsetPolicy: ContentInsetPolicy = .clearingSystemBars(),
+            fixedContentInsetPolicy: ContentInsetPolicy = .clearingCutoutEdges,
             preloadPreviousPositionCount: Int = 2,
             preloadNextPositionCount: Int = 6,
             preferredResourceVariant: EPUBResourceVariant = .default,
             decorationTemplates: [Decoration.Style.Id: HTMLDecorationTemplate] = HTMLDecorationTemplate.defaultTemplates(),
             fontFamilyDeclarations: [AnyHTMLFontFamilyDeclaration] = [],
-            readiumCSSRSProperties: CSSRSProperties = CSSRSProperties(),
             debugState: Bool = false
         ) {
             self.preferences = preferences
             self.defaults = defaults
             self.editingActions = editingActions
             self.disablePageTurnsWhileScrolling = disablePageTurnsWhileScrolling
-            self.contentInset = contentInset
+            self.reflowableContentInsetPolicy = reflowableContentInsetPolicy
+            self.fixedContentInsetPolicy = fixedContentInsetPolicy
             self.preloadPreviousPositionCount = preloadPreviousPositionCount
             self.preloadNextPositionCount = preloadNextPositionCount
             self.preferredResourceVariant = preferredResourceVariant
             self.decorationTemplates = decorationTemplates
             self.fontFamilyDeclarations = fontFamilyDeclarations
-            self.readiumCSSRSProperties = readiumCSSRSProperties
             self.debugState = debugState
         }
 
-        func contentInset(for sizeClass: UIUserInterfaceSizeClass) -> EPUBContentInsets {
-            contentInset[sizeClass]
-                ?? contentInset[.regular]
-                ?? contentInset[.unspecified]
-                ?? (top: 0, bottom: 0)
+        @available(*, unavailable, message: "The Readium CSS properties are now internal to the navigator, use the EPUB preferences or EPUBDefaults instead")
+        public var readiumCSSRSProperties: Any {
+            fatalError()
+        }
+
+        @available(*, unavailable, message: "Use reflowableContentInsetPolicy instead, see the migration guide")
+        public var contentInset: [UIUserInterfaceSizeClass: EPUBContentInsets] {
+            fatalError()
         }
     }
 
@@ -426,7 +396,7 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         // We may need to refresh the spreads in this situation. Unfortunately,
         // the `viewWillTransition(to:with:)` API is called before we receive
         // the `didBecomeActive` notification, so we cannot rely on it here.
-        viewModel.viewSizeWillChange(view.bounds.size)
+        updateViewModelLayout()
 
         if needsReloadSpreadsOnActive {
             needsReloadSpreadsOnActive = false
@@ -482,6 +452,21 @@ open class EPUBNavigatorViewController: InputObservableViewController,
     override open func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         viewModel.viewSizeWillChange(view.bounds.size)
+    }
+
+    override open func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if isActive {
+            updateViewModelLayout()
+        }
+    }
+
+    /// Resolves the CSS layout from the current size and insets of the view.
+    private func updateViewModelLayout() {
+        viewModel.viewDidLayout(
+            size: view.bounds.size,
+            reflowableContentInset: contentInset(for: .reflowable)
+        )
     }
 
     override open func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
@@ -943,8 +928,13 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         delegate?.navigator(self, presentationDidChange: presentation)
     }
 
+    public func settings(for preferences: EPUBPreferences) -> EPUBSettings {
+        viewModel.settings(for: preferences)
+    }
+
+    @available(*, unavailable, message: "Get the settings with settings(for:) and check EPUBSettings.isApplicable(_:), see the migration guide")
     public func editor(of preferences: EPUBPreferences) -> EPUBPreferencesEditor {
-        viewModel.editor(of: preferences)
+        fatalError()
     }
 
     /// Applies user settings that require native configuration instead of
@@ -963,19 +953,24 @@ open class EPUBNavigatorViewController: InputObservableViewController,
     // MARK: - EPUB-specific extensions
 
     /// Evaluates the given JavaScript on the currently visible HTML resource.
+    ///
+    /// Waits until the resource is set up, with its decorations and at its
+    /// initial location. Fails with `EPUBError.spreadNotLoaded` if the
+    /// resource is removed first.
     @discardableResult
     public func evaluateJavaScript(_ script: String) async -> Result<Any, Error> {
         guard let spreadView = paginationView?.currentView as? EPUBSpreadView else {
             return .failure(EPUBError.spreadNotLoaded)
         }
-        return await spreadView.evaluateScript(script)
+        return await spreadView.evaluateScript(script, after: .initialized)
     }
 
     /// Evaluates the given JavaScript in the initialized resource at `href`.
     ///
     /// This is best-effort: if the resource's spread isn't fully initialized
     /// yet (i.e. its decoration templates aren't registered), the script is
-    /// skipped rather than queued.
+    /// skipped rather than queued with the `.initialized` gate, as the
+    /// decorations are applied again once the spread is initialized.
     @MainActor
     private func evaluateScript(_ script: String, inHREF href: AnyURL) async {
         guard
@@ -1032,20 +1027,25 @@ extension EPUBNavigatorViewController: EPUBNavigatorViewModelDelegate {
     }
 
     func epubNavigatorViewModel(_ viewModel: EPUBNavigatorViewModel, runScript script: String, in scope: EPUBScriptScope) {
-        Task {
-            await initialized()
-
-            guard let paginationView = paginationView else {
+        // The callbacks run in the order they were registered, and the
+        // scripts are handed to the views without suspending, so the scripts
+        // keep their request order whatever the scheduling of the tasks.
+        whenInitialized { [weak self] in
+            guard let self, let paginationView = paginationView else {
                 return
             }
 
             switch scope {
             case .currentResource:
-                await (paginationView.currentView as? EPUBSpreadView)?.evaluateScript(script)
+                (paginationView.currentView as? EPUBSpreadView)?.evaluateScript(script) { _ in }
 
             case .loadedResources:
+                // Handed to all the views in this main actor job, otherwise an
+                // older update still waiting on a view could reach another
+                // one after a newer update, and a view which never loads
+                // would hold back the others.
                 for (_, view) in paginationView.loadedViews {
-                    _ = await (view as? EPUBSpreadView)?.evaluateScript(script)
+                    (view as? EPUBSpreadView)?.evaluateScript(script) { _ in }
                 }
 
             case let .resource(href):
@@ -1057,7 +1057,7 @@ extension EPUBNavigatorViewController: EPUBNavigatorViewModelDelegate {
                     else {
                         continue
                     }
-                    await view.evaluateScript(script, inHREF: href)
+                    view.evaluateScript(script, inHREF: href) { _ in }
                     return
                 }
             }
@@ -1077,33 +1077,17 @@ extension EPUBNavigatorViewController: EPUBNavigatorViewModelDelegate {
 
 extension EPUBNavigatorViewController: EPUBSpreadViewDelegate {
     func spreadViewContentInset(_ spreadView: EPUBSpreadView) -> UIEdgeInsets {
-        let layout = spreadView.spread.layout(in: publication)
+        contentInset(for: spreadView.spread.layout(in: publication))
+    }
 
-        if let inset = delegate?.navigator(self, contentInsetFor: layout) ?? delegate?.navigatorContentInset(self) {
-            return inset
+    /// Returns the content insets applied around a spread with the given
+    /// `layout`, from the policy of the configuration.
+    private func contentInset(for layout: EPUBLayout) -> UIEdgeInsets {
+        let policy = switch layout {
+        case .reflowable: config.reflowableContentInsetPolicy
+        case .fixed: config.fixedContentInsetPolicy
         }
-
-        // We use the window's safeAreaInsets instead of the view's because we
-        // only want to take into account the device notch and status bar, not
-        // the application's bars.
-        var insets = view.window?.safeAreaInsets ?? .zero
-
-        switch layout {
-        case .fixed:
-            // With iPadOS and macOS, we aim to display content edge-to-edge
-            // since there are no physical notches or Dynamic Island like on the
-            // iPhone.
-            if UIDevice.current.userInterfaceIdiom != .phone {
-                insets = .zero
-            }
-
-        case .reflowable:
-            let configInset = config.contentInset(for: view.traitCollection.verticalSizeClass)
-            insets.top = max(insets.top, configInset.top)
-            insets.bottom = max(insets.bottom, configInset.bottom)
-        }
-
-        return insets
+        return policy.insets(for: self)
     }
 
     func spreadViewDidLoad(_ spreadView: EPUBSpreadView) async {

@@ -9,13 +9,13 @@ import ReadiumShared
 import UIKit
 
 /// Layout axis.
-public enum Axis: String, Codable, Hashable, Sendable {
+public enum Axis: String, Hashable, Sendable {
     case horizontal
     case vertical
 }
 
 /// Synthetic spread policy.
-public enum Spread: String, Codable, Hashable, Sendable {
+public enum Spread: String, Hashable, Sendable {
     /// The publication should be displayed in a spread if the screen is large
     /// enough.
     case auto
@@ -26,7 +26,7 @@ public enum Spread: String, Codable, Hashable, Sendable {
 }
 
 /// Direction of the reading progression across resources.
-public enum ReadingProgression: String, Codable, Hashable, Sendable {
+public enum ReadingProgression: String, Hashable, Sendable {
     case ltr
     case rtl
 
@@ -49,7 +49,7 @@ extension ReadiumShared.ReadingProgression {
 }
 
 /// Method for fitting the content within the viewport.
-public enum Fit: String, Codable, Hashable, Sendable {
+public enum Fit: String, Hashable, Sendable {
     /// Use the best fitting strategy depending on the current settings and
     /// content.
     case auto
@@ -59,54 +59,28 @@ public enum Fit: String, Codable, Hashable, Sendable {
     case width
 }
 
-/// Reader theme for reflowable documents.
-public enum Theme: String, Codable, Hashable, Sendable {
+@available(*, unavailable, message: "Use the textColor, backgroundColor, linkColor and visitedColor preferences instead")
+public enum Theme: String, Hashable, Sendable {
     case light
     case dark
     case sepia
-
-    public var contentColor: Color {
-        switch self {
-        case .light: return Theme.dayContentColor
-        case .dark: return Theme.nightContentColor
-        case .sepia: return Theme.sepiaContentColor
-        }
-    }
-
-    public var backgroundColor: Color {
-        switch self {
-        case .light: return Theme.dayBackgroundColor
-        case .dark: return Theme.nightBackgroundColor
-        case .sepia: return Theme.sepiaBackgroundColor
-        }
-    }
-
-    // https://github.com/readium/readium-css/blob/master/css/src/modules/ReadiumCSS-day_mode.css
-    private static let dayContentColor = Color(hex: "#121212")!
-    private static let dayBackgroundColor = Color(hex: "#FFFFFF")!
-    // https://github.com/readium/readium-css/blob/master/css/src/modules/ReadiumCSS-night_mode.css
-    private static let nightContentColor = Color(hex: "#FEFEFE")!
-    private static let nightBackgroundColor = Color(hex: "#000000")!
-    // https://github.com/readium/readium-css/blob/master/css/src/modules/ReadiumCSS-sepia_mode.css
-    private static let sepiaContentColor = Color(hex: "#121212")!
-    private static let sepiaBackgroundColor = Color(hex: "#faf4e8")!
 }
 
-/// Number of columns displayed in a reflowable document.
-public enum ColumnCount: String, Codable, Hashable, Sendable {
+@available(*, unavailable, message: "Use an Int? instead, where nil means an automatic number of columns")
+public enum ColumnCount: String, Hashable, Sendable {
     case auto
     case one = "1"
     case two = "2"
 }
 
-/// Filter used to render images in a reflowable document.
-public enum ImageFilter: String, Codable, Hashable, Sendable {
+@available(*, unavailable, message: "Use darkenImages or invertImages instead")
+public enum ImageFilter: String, Hashable, Sendable {
     case darken
     case invert
 }
 
 /// Text alignment in a reflowable document.
-public enum TextAlignment: String, Codable, Hashable, Sendable {
+public enum TextAlignment: String, Hashable, Sendable {
     /// Align the text in the center of the page.
     case center
     /// Stretch lines of text that end with a soft line break to fill the width
@@ -123,7 +97,7 @@ public enum TextAlignment: String, Codable, Hashable, Sendable {
 }
 
 /// Represents a color stored as a packed int.
-public struct Color: RawRepresentable, Codable, Hashable, Sendable {
+public struct Color: RawRepresentable, Hashable, Sendable {
     /// Packed int representation.
     public var rawValue: Int
 
@@ -165,6 +139,15 @@ public struct Color: RawRepresentable, Codable, Hashable, Sendable {
         let b = CGFloat(rawValue & 0xFF) / 255
         return UIColor(red: r, green: g, blue: b, alpha: 1.0)
     }
+
+    /// Indicates whether the color is perceived as dark, according to its
+    /// luma.
+    var isDark: Bool {
+        let r = Double((rawValue >> 16) & 0xFF)
+        let g = Double((rawValue >> 8) & 0xFF)
+        let b = Double(rawValue & 0xFF)
+        return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5
+    }
 }
 
 #if canImport(SwiftUI)
@@ -190,7 +173,7 @@ public struct Color: RawRepresentable, Codable, Hashable, Sendable {
 ///
 /// For a list of vetted font families, see
 /// https://readium.org/readium-css/docs/CSS10-libre_fonts.
-public struct FontFamily: RawRepresentable, ExpressibleByStringLiteral, Codable, Hashable, Sendable {
+public struct FontFamily: RawRepresentable, ExpressibleByStringLiteral, Hashable, Sendable {
     // Generic font families
     // See https://www.w3.org/TR/css-fonts-4/#generic-font-families
 
@@ -199,11 +182,6 @@ public struct FontFamily: RawRepresentable, ExpressibleByStringLiteral, Codable,
     public static let cursive: FontFamily = "cursive"
     public static let fantasy: FontFamily = "fantasy"
     public static let monospace: FontFamily = "monospace"
-
-    // Accessibility fonts embedded with Readium
-    public static let accessibleDfA: FontFamily = "AccessibleDfA"
-    public static let iaWriterDuospace: FontFamily = "IA Writer Duospace"
-    public static let openDyslexic: FontFamily = "OpenDyslexic"
 
     // Recommended font families available on iOS
     // See https://readium.org/readium-css/docs/CSS09-default_fonts

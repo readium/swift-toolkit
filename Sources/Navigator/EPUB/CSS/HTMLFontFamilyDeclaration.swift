@@ -43,32 +43,31 @@ public extension HTMLFontFamilyDeclaration {
 
 /// A type-erasing `HTMLFontFamilyDeclaration` object
 public struct AnyHTMLFontFamilyDeclaration: HTMLFontFamilyDeclaration, Sendable {
-    private let _fontFamily: @Sendable () -> FontFamily
-    private let _alternates: @Sendable () -> [FontFamily]
-    private let _fontFiles: @Sendable () -> [FileURL]
-    private let _inject: @Sendable (String, [FileURL: any AbsoluteURL]) throws -> String
+    /// The wrapped declaration, never itself type-erased.
+    let declaration: any HTMLFontFamilyDeclaration
 
     public var fontFamily: FontFamily {
-        _fontFamily()
+        declaration.fontFamily
     }
 
     public var alternates: [FontFamily] {
-        _alternates()
+        declaration.alternates
     }
 
     public var fontFiles: [FileURL] {
-        _fontFiles()
+        declaration.fontFiles
     }
 
     public init<T: HTMLFontFamilyDeclaration>(_ declaration: T) {
-        _fontFamily = { declaration.fontFamily }
-        _alternates = { declaration.alternates }
-        _fontFiles = { declaration.fontFiles }
-        _inject = { try declaration.inject(in: $0, servedFiles: $1) }
+        if let declaration = declaration as? AnyHTMLFontFamilyDeclaration {
+            self = declaration
+        } else {
+            self.declaration = declaration
+        }
     }
 
     public func inject(in html: String, servedFiles: [FileURL: any AbsoluteURL]) throws -> String {
-        try _inject(html, servedFiles)
+        try declaration.inject(in: html, servedFiles: servedFiles)
     }
 }
 
