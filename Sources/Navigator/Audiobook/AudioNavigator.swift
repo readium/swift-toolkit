@@ -784,7 +784,20 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
         else {
             return false
         }
-        return item.currentTime() >= item.duration
+        return Self.isAtEnd(item.currentTime(), duration: item.duration)
+    }
+
+    /// Margin before the duration of an item within which the player is
+    /// considered at its end.
+    ///
+    /// The player can stop slightly before the duration reported by the
+    /// asset, e.g. 52 ms before it with an MP3 streamed over HTTP.
+    nonisolated static let endOfItemTolerance = CMTime(value: 100, timescale: 1000)
+
+    /// Returns whether `time` is at the end of an item of the given
+    /// `duration`.
+    nonisolated static func isAtEnd(_ time: CMTime, duration: CMTime) -> Bool {
+        time >= duration - endOfItemTolerance
     }
 
     /// Tells the audio session whether the playback is requested.

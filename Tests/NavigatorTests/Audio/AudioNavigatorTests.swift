@@ -4,6 +4,7 @@
 //  available in the top-level LICENSE file of the project.
 //
 
+import AVFoundation
 import Foundation
 @testable import ReadiumNavigator
 @_spi(ExperimentalSelectors) import ReadiumShared
@@ -415,6 +416,28 @@ enum AudioNavigatorTests {
             _ = await audiobook.waitForLoadingFailure()
             await audiobook.waitForPlayback { $0.state == .paused }
             #expect(audioSession.reportedPlaying.last == false)
+        }
+    }
+
+    @Suite("End of an item") struct EndOfItem {
+        private let duration = CMTime(seconds: 1506.56, preferredTimescale: 1_000_000)
+
+        @Test("is reached at or past the duration")
+        func atDuration() {
+            #expect(AudioNavigator.isAtEnd(duration, duration: duration))
+            #expect(AudioNavigator.isAtEnd(duration + CMTime(seconds: 0.01, preferredTimescale: 1000), duration: duration))
+        }
+
+        @Test("is reached slightly before the duration, where a streamed MP3 can stop")
+        func slightlyBeforeDuration() {
+            let stop = duration - CMTime(seconds: 0.052, preferredTimescale: 1000)
+            #expect(AudioNavigator.isAtEnd(stop, duration: duration))
+        }
+
+        @Test("is not reached earlier than the tolerance")
+        func beforeTolerance() {
+            let pause = duration - CMTime(seconds: 0.2, preferredTimescale: 1000)
+            #expect(!AudioNavigator.isAtEnd(pause, duration: duration))
         }
     }
 }
