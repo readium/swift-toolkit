@@ -671,19 +671,31 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
                 guard let self = self else {
                     return
                 }
-                if href.isEquivalentTo(self.readingOrder[self.resourceIndex].url()) {
-                    self.didReportLoadingError = true
+                guard href.isEquivalentTo(self.readingOrder[self.resourceIndex].url()) else {
+                    // The queued next resource failed to preload. It is
+                    // loaded again if it becomes the current resource, which
+                    // reports the error then.
+                    self.log(.warning, "Failed to preload \(href): \(error)")
+                    return
                 }
+                self.didReportLoadingError = true
                 self.delegate?.navigator(self, didFailToLoadResourceAt: href, withError: error)
             }
         }
         return loader
     }()
 
-    private lazy var player: AVPlayer = makePlayer()
+    /// The queue holds the current resource followed by the next one, so that
+    /// the next resource loads while the current one plays. Moving on at the
+    /// end of a resource then starts from buffered data, without a pause long
+    /// enough for iOS to suspend an app playing in the background.
+    private(set) lazy var player: AVQueuePlayer = makePlayer()
 
-    private func makePlayer() -> AVPlayer {
-        let player = AVPlayer()
+    private func makePlayer() -> AVQueuePlayer {
+        let player = AVQueuePlayer()
+        // The player holds the end of a resource, as it does for an
+        // `AVPlayer`, so that the delegate can decide whether to move on.
+        player.actionAtItemEnd = .pause
         player.allowsExternalPlayback = false
         // Lets the player wait for more data and resume by itself after a
         // stall. Otherwise a stall in the background stops the playback until
@@ -822,7 +834,9 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
             }
         }
 
-        itemStatusObserver = item?.observe(\.status) { [weak self] item, _ in
+        // `.initial` reports a queued item which failed after the navigator
+        // moved on to it, but before this observer was installed.
+        itemStatusObserver = item?.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             guard item.status == .failed else {
                 return
             }
@@ -830,7 +844,11 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
             let itemError = item.error
 
             Task { @MainActor [weak self] in
-                guard let self = self else { return }
+                // An item fails when its loading is stopped after moving on to
+                // another one.
+                guard let self = self, item === self.player.currentItem else {
+                    return
+                }
                 log(.error, "Failed to load the player item: \(String(describing: itemError))")
                 if self.hasFailedItem {
                     // The player keeps waiting to play a failed item, which
@@ -980,6 +998,8 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
                     return start ..< (start + duration)
                 }
 
+            self.queueNextResourceIfBuffered(loadedTimeRanges: ranges)
+
             guard ranges != self.lastLoadedTimeRanges else {
                 return
             }
@@ -1063,19 +1083,192 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
         }
 
         let link = readingOrder[index]
+        let outgoingItem = player.currentItem
+        if index == queuedResourceIndex, let item = queuedItem, Self.isPreloaded(item) {
+            log(.info, "Plays queued \(link.href)")
+            player.advanceToNextItem()
+            dequeueNextResource()
+        } else {
+            do {
+                log(.info, "Loads \(link.href)")
+                let item = try makePlayerItem(at: index)
+                dequeueNextResource()
+                player.replaceCurrentItem(with: item)
+            } catch {
+                log(.error, error)
+                return false
+            }
+        }
+        if let outgoingItem {
+            stopLoading(outgoingItem)
+        }
+        resourceIndex = index
+        didReportLoadingError = false
+        queueFailureCount = 0
+        loadAssetDuration()
+        // Resets the ranges first: for a queued item, the timer reports
+        // ranges that are already buffered.
+        lastLoadedTimeRanges = []
+        delegate?.navigator(self, loadedTimeRangesDidChange: [])
+        // Also checks whether the next resource can be queued.
+        loadedTimeRangesTimer.fire()
+        return true
+    }
+
+    private func makePlayerItem(at index: Int) throws -> AVPlayerItem {
+        let asset = try mediaLoader.makeAsset(for: readingOrder[index].url(relativeTo: publication.baseURL))
+        return AVPlayerItem(asset: asset)
+    }
+
+    // MARK: - Queued Resource
+
+    /// Index of the resource queued after the current one.
+    private(set) var queuedResourceIndex: Int?
+
+    /// Player item of the resource queued after the current one.
+    private var queuedItem: AVPlayerItem? {
+        queuedResourceIndex == nil ? nil : player.items().dropFirst().first
+    }
+
+    /// Number of times the resource following the current one failed to be
+    /// queued, up to `maxQueueAttempts`. After that, it is loaded only when
+    /// moving on to it.
+    private(set) var queueFailureCount = 0
+
+    /// Number of times the next resource is queued: once, then once more in
+    /// case of a transient network error.
+    static let maxQueueAttempts = 2
+
+    /// Seconds of the current resource buffered ahead of the playback, from
+    /// which the next resource is queued.
+    private static let queueBufferedAhead: Double = 20
+
+    /// Seconds before the end of the current resource, from which the next
+    /// resource is queued however far the current one is buffered.
+    private static let queueBeforeEnd: Double = 45
+
+    /// Queues the resource following the current one in the player, once
+    /// `shouldQueueNextResource` allows it.
+    ///
+    /// - Parameter loadedTimeRanges: Time ranges of the current resource
+    ///   loaded in the player.
+    private func queueNextResourceIfBuffered(loadedTimeRanges: [Range<Double>]) {
+        let index = resourceIndex + 1
+        guard
+            queuedResourceIndex == nil,
+            queueFailureCount < Self.maxQueueAttempts,
+            readingOrder.indices.contains(index),
+            let currentItem = player.currentItem
+        else {
+            return
+        }
+
+        let time = currentTime
+        let bufferedAhead = loadedTimeRanges
+            .first { $0.lowerBound <= time && time <= $0.upperBound }
+            .map { $0.upperBound - time } ?? 0
+        let remaining = resourceDuration.map { $0 - time }
+        guard Self.shouldQueueNextResource(
+            isLoading: state == .loading,
+            bufferedAhead: bufferedAhead,
+            remaining: remaining
+        ) else {
+            return
+        }
+
+        let item: AVPlayerItem
         do {
-            log(.info, "Loads \(link.href)")
-            let asset = try mediaLoader.makeAsset(for: link.url(relativeTo: publication.baseURL))
-            player.replaceCurrentItem(with: AVPlayerItem(asset: asset))
-            resourceIndex = index
-            didReportLoadingError = false
-            loadAssetDuration()
-            loadedTimeRangesTimer.fire()
-            delegate?.navigator(self, loadedTimeRangesDidChange: [])
-            return true
+            item = try makePlayerItem(at: index)
         } catch {
             log(.error, error)
+            queueFailureCount += 1
+            return
+        }
+        guard player.canInsert(item, after: currentItem) else {
+            queueFailureCount += 1
+            return
+        }
+        log(.info, "Queues \(readingOrder[index].href)")
+        player.insert(item, after: currentItem)
+        queuedResourceIndex = index
+
+        // `AVQueuePlayer` decides on its own when it buffers the media data
+        // of the next item. Loading its asset now at least answers the first
+        // requests of the resource loader, which take several round trips
+        // over HTTP.
+        let asset = item.asset
+        Task { [weak self] in
+            do {
+                _ = try await asset.load(.duration, .isPlayable)
+            } catch {
+                self?.queuedItem(item, didFailWithError: error)
+            }
+        }
+    }
+
+    /// Whether the preload of the queued `item` succeeded.
+    ///
+    /// Only such an item is played when moving on. An item whose preload
+    /// failed or is still pending could leave the playback waiting without
+    /// a reported error, as a failure noticed while the resource was queued
+    /// is not reported. A new item is created instead, whose failures are
+    /// reported for the current resource.
+    private static func isPreloaded(_ item: AVPlayerItem) -> Bool {
+        guard item.status != .failed, case .loaded = item.asset.status(of: .duration) else {
             return false
+        }
+        return true
+    }
+
+    /// Removes the queued `item` whose preload failed, so that the resource
+    /// is preloaded again with a new item, instead of being loaded only at
+    /// the end of the current one.
+    private func queuedItem(_ item: AVPlayerItem, didFailWithError error: Error) {
+        guard item === queuedItem, let index = queuedResourceIndex else {
+            return
+        }
+        log(.warning, "Dequeues \(readingOrder[index].href) which failed to preload: \(error)")
+        queueFailureCount += 1
+        dequeueNextResource()
+    }
+
+    /// Whether the next resource can be queued and preloaded.
+    ///
+    /// The next resource waits until the current one is buffered far enough
+    /// ahead, so that both don't compete for a slow network at the start of
+    /// the current one. It is queued anyway close to the end of the current
+    /// resource, to be ready in time when the network never buffers that
+    /// far. Nothing is queued while the playback waits for data of the
+    /// current resource, even with enough of it buffered: the player may
+    /// wait for more before resuming.
+    ///
+    /// - Parameters:
+    ///   - isLoading: Whether the playback is waiting for data.
+    ///   - bufferedAhead: Seconds buffered after the current time.
+    ///   - remaining: Seconds left in the current resource, if its duration
+    ///     is known.
+    static func shouldQueueNextResource(isLoading: Bool, bufferedAhead: Double, remaining: Double?) -> Bool {
+        !isLoading && (bufferedAhead >= queueBufferedAhead || (remaining ?? .infinity) <= queueBeforeEnd)
+    }
+
+    /// Removes the queued resource from the player.
+    private func dequeueNextResource() {
+        for item in player.items().dropFirst() {
+            stopLoading(item)
+            player.remove(item)
+        }
+        queuedResourceIndex = nil
+    }
+
+    /// Stops loading an `item` which the player no longer needs, as it would
+    /// compete with the current resource on a slow network.
+    ///
+    /// AVFoundation doesn't cancel the requests already sent to the resource
+    /// loader by itself.
+    private func stopLoading(_ item: AVPlayerItem) {
+        item.asset.cancelLoading()
+        if let asset = item.asset as? AVURLAsset {
+            mediaLoader.cancelRequests(of: asset)
         }
     }
 
