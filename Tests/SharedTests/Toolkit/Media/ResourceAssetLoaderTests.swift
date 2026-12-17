@@ -216,6 +216,39 @@ enum ResourceAssetLoaderTests {
         }
     }
 
+    @Suite("Cancelling the requests of an asset") struct AssetCancellation {
+        @Test("stops their streams and fails them, without touching the requests of other assets for the same resource")
+        func cancelsRequestsOfAsset() async {
+            // Given a content information and a data request of a dropped
+            // asset, and a data request of another asset for the same HREF.
+            let resource = StubResource(.holding, hasEstimatedLength: false)
+            let loader = ResourceAssetLoader(serving: resource)
+            let dropped = AssetLoaderID()
+            let other = AssetLoaderID()
+            let droppedRequests = [FakeLoadingRequest(.contentInformation), FakeLoadingRequest(.wholeResource)]
+            let otherRequest = FakeLoadingRequest(.wholeResource)
+            for request in droppedRequests {
+                #expect(loader.send(request, from: dropped))
+            }
+            #expect(loader.send(otherRequest, from: other))
+            await loader.wait { resource.startedStreamCount == 3 }
+
+            // When cancelling the requests of the dropped asset.
+            resource.releaseCancelledStreams(after: 0)
+            loader.cancelRequests(from: dropped)
+
+            // Then they are failed once their streams stopped.
+            for request in droppedRequests {
+                #expect(await request.waitUntilFinished())
+                #expect(request.error as? ReadError == .cancelled)
+            }
+            #expect(resource.activeStreamCount == 1)
+            #expect(!otherRequest.isFinished)
+
+            await loader.invalidate()
+        }
+    }
+
     @Suite("Invalidating the loader") struct Invalidation {
         /// The stream of a content information request reads the whole
         /// resource, as its length is unknown.
@@ -343,6 +376,10 @@ private final class ResolvedHREFs: Sendable {
     }
 }
 
+/// Stands for the resource loader of an asset, which identifies the asset
+/// sending a request.
+private final class AssetLoaderID: Sendable {}
+
 /// A loading request of a fake player, recording how the loader answers it.
 private final class FakeLoadingRequest: AssetLoadingRequest {
     struct ContentInformation: Equatable {
@@ -440,6 +477,31 @@ private extension ResourceAssetLoader {
     /// it.
     func send(_ request: FakeLoadingRequest) -> Bool {
         queue.sync { load(request) }
+    }
+
+    /// Sends `request` as the resource loader of the asset `assetLoader`
+    /// does. Returns whether the loader serves it.
+    func send(_ request: FakeLoadingRequest, from assetLoader: AssetLoaderID) -> Bool {
+        queue.sync { load(request, from: ObjectIdentifier(assetLoader)) }
+    }
+
+    /// Cancels the requests sent from `assetLoader`.
+    func cancelRequests(from assetLoader: AssetLoaderID) {
+        queue.sync { cancelRequests(fromAssetLoader: ObjectIdentifier(assetLoader)) }
+    }
+
+    /// Waits until `condition` is true, polling it. Returns false when it
+    /// was not after `TimeInterval.testTimeout`.
+    @discardableResult
+    func wait(until condition: () -> Bool) async -> Bool {
+        let deadline = Date(timeIntervalSinceNow: .testTimeout)
+        while !condition() {
+            guard Date() < deadline else {
+                return false
+            }
+            try? await Task.sleep(seconds: 0.01)
+        }
+        return true
     }
 
     /// Abandons `request` as the player does.

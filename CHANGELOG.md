@@ -61,6 +61,7 @@ All notable changes to this project will be documented in this file. Take a look
 #### Navigator
 
 * The `AudioNavigator` now resumes by itself after the network stalls, instead of stopping until the app returns to the foreground when it is in the background.
+* The `AudioNavigator` no longer stops at the end of a resource when playing in the background over a slow network. The next resource is loaded while the current one plays, so the playback moves on without waiting for it.
 * The lock screen controls of the `AudioNavigator` no longer disappear when the playback moves on to the next resource in the background (contributed by [@ddfreiling](https://github.com/readium/swift-toolkit/pull/945)).
 * The `AudioNavigator` now pauses when a resource fails to load, instead of staying in the `.loading` state.
 * Fixed EPUB preferences submitted with `submitPreferences(_:)` while a resource loads, which were sometimes overridden by older ones.
