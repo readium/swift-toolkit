@@ -437,6 +437,24 @@ enum AudioNavigatorTests {
             #expect(audiobook.loadingFailures.isEmpty)
         }
 
+        @Test("nothing is queued while a paused seek moves on to the next resource")
+        func notQueuedDuringSeek() async throws {
+            // Given a long second resource, whose data is held.
+            let second = Tracks.throttled(duration: 300, upTo: 0)
+            let audiobook = Audiobook(tracks: .stubs([Tracks.silent, second, Tracks.silent]))
+            await audiobook.goToResource(at: 0)
+
+            // When moving on to it while paused.
+            let navigator = audiobook.navigator
+            let seek = Task { await navigator.seek(to: trackDuration) }
+            await audiobook.wait { navigator.playbackInfo.resourceIndex == 1 }
+
+            // Then the third resource is not queued before the second one loads.
+            #expect(navigator.queuedResourceIndex == nil)
+            try #require(second.resource.valve).open()
+            await seek.value
+        }
+
         @Test("jumping to another resource replaces the queued one")
         func jumpReplacesQueue() async throws {
             // Given the first resource, with the second one queued.
@@ -534,7 +552,8 @@ enum AudioNavigatorTests {
 
             // When it fails to preload once, then can be read.
             await audiobook.goToResource(at: 0)
-            await audiobook.wait { audiobook.navigator.queueFailureCount > 0 }
+            // Opens the valve before the second attempt starts.
+            await audiobook.wait(pollInterval: 0.001) { audiobook.navigator.queueFailureCount > 0 }
             valve.open()
 
             // Then it is queued again, and preloaded.
@@ -905,6 +924,7 @@ private extension ReadError {
     /// seconds.
     func wait(
         timeout: TimeInterval = .testTimeout,
+        pollInterval: TimeInterval = 0.05,
         sourceLocation: SourceLocation = #_sourceLocation,
         until condition: () -> Bool
     ) async {
@@ -914,7 +934,7 @@ private extension ReadError {
                 Issue.record("Timed out waiting for the condition", sourceLocation: sourceLocation)
                 return
             }
-            try? await Task.sleep(seconds: 0.05)
+            try? await Task.sleep(seconds: pollInterval)
         }
     }
 

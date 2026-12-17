@@ -635,6 +635,8 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
         }
         pendingSeek = nil
         locationDidChange()
+        // The next resource is not queued during a seek.
+        loadedTimeRangesTimer.fire()
     }
 
     private var timeControlStatusObserver: NSKeyValueObservation?
@@ -1110,7 +1112,6 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
         // ranges that are already buffered.
         lastLoadedTimeRanges = []
         delegate?.navigator(self, loadedTimeRangesDidChange: [])
-        // Also checks whether the next resource can be queued.
         loadedTimeRangesTimer.fire()
         return true
     }
@@ -1155,6 +1156,8 @@ public final class AudioNavigator: Navigator, Configurable, AudioSessionUser, Lo
     private func queueNextResourceIfBuffered(loadedTimeRanges: [Range<Double>]) {
         let index = resourceIndex + 1
         guard
+            // During a seek, the current time is its approximate target.
+            pendingSeek == nil,
             queuedResourceIndex == nil,
             queueFailureCount < Self.maxQueueAttempts,
             readingOrder.indices.contains(index),
