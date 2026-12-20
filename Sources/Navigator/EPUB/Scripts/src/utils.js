@@ -207,10 +207,14 @@ export function scrollToPosition(position, dir, animated) {
       scrollTo({ left: -offset, animated });
     }
   } else {
-    var documentWidth = document.scrollingElement.scrollWidth;
-    var factor = dir == "rtl" ? -1 : 1;
-    let offset = documentWidth * position * factor;
-    scrollTo({ left: snapOffset(offset), animated });
+    const documentWidth = document.scrollingElement.scrollWidth;
+    const maxOffset = Math.max(0, documentWidth - window.innerWidth);
+    const offset = documentWidth * position;
+    const left =
+      dir == "rtl"
+        ? Math.max(snapOffset(-offset), -maxOffset)
+        : Math.min(snapOffset(offset), maxOffset);
+    scrollTo({ left, animated });
   }
 }
 

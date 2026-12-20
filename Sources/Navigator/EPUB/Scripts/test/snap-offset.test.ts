@@ -42,6 +42,10 @@ beforeEach(() => {
   root.scrollTo = scrollToMock;
 });
 
+afterEach(() => {
+  document.documentElement.style.removeProperty("direction");
+});
+
 test("scrollToPosition snaps to the page before the first resize callback", () => {
   // The `load` event, and therefore the `ResizeObserver`, hasn't fired yet.
   scrollToPosition(0.504, "ltr", false);
@@ -52,3 +56,18 @@ test("scrollToPosition snaps to the page before the first resize callback", () =
     behavior: "instant",
   });
 });
+
+test.each(["ltr", "rtl"])(
+  "scrollToPosition stops at the last page in %s",
+  (dir) => {
+    document.documentElement.style.direction = dir;
+    scrollToPosition(1, dir, false);
+
+    const lastPage = (pageCount - 1) * pageWidth;
+    expect(scrollToMock).toHaveBeenCalledWith({
+      left: dir === "rtl" ? -lastPage : lastPage,
+      top: undefined,
+      behavior: "instant",
+    });
+  }
+);
