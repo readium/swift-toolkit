@@ -51,8 +51,17 @@ public actor LCPKeychainPassphraseRepository: LCPPassphraseRepository, Loggable 
     /// - Parameters:
     ///   - synchronizable: Whether items should sync via iCloud Keychain.
     public init(synchronizable: Bool = true) {
-        keychain = Keychain(
+        self.init(
             serviceName: "org.readium.lcp.passphrases",
+            synchronizable: synchronizable
+        )
+    }
+
+    /// Initializes a repository using a custom Keychain service, to isolate the
+    /// tests from the real one.
+    init(serviceName: String, synchronizable: Bool) {
+        keychain = Keychain(
+            serviceName: serviceName,
             synchronizable: synchronizable
         )
 

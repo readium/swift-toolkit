@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "ReadiumNavigator", targets: ["ReadiumNavigator"]),
         .library(name: "ReadiumOPDS", targets: ["ReadiumOPDS"]),
         .library(name: "ReadiumLCP", targets: ["ReadiumLCP"]),
+        .library(name: "ReadiumAdapterLCPSQLite", targets: ["ReadiumAdapterLCPSQLite"]),
     ],
     dependencies: [
         .package(url: "https://github.com/marmelroy/Zip.git", from: "2.1.2"),
@@ -127,6 +128,15 @@ let package = Package(
             resources: [
                 .process("Resources"),
             ]
+        ),
+
+        .target(
+            name: "ReadiumAdapterLCPSQLite",
+            dependencies: [
+                "ReadiumShared",
+                "ReadiumLCP",
+            ],
+            path: "Sources/Adapters/LCPSQLite"
         ),
 
         // Shared test publications and helpers used across multiple test targets.

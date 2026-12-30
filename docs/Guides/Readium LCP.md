@@ -226,6 +226,9 @@ class LCPClientAdapter: ReadiumLCP.LCPClient {
 }
 ```
 
+> [!IMPORTANT]
+> If your app used the SQLite repositories of Readium 3.x, migrate their data to the Keychain before opening any publication, [see the migration guide](../Migration%20Guide.md#migrating-the-lcp-data-from-readium-3x).
+
 To disable iCloud synchronization, pass `synchronizable: false` when creating the repositories.
 
 You may also implement your own persistence layer by conforming to `LCPLicenseRepository` and `LCPPassphraseRepository`.

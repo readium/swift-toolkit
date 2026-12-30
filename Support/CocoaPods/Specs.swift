@@ -107,4 +107,15 @@ let modules: [ModuleSpec] = [
             .pod("ReadiumZIPFoundation", "~> 3.0.1"),
         ]
     ),
+    ModuleSpec(
+        name: "ReadiumAdapterLCPSQLite",
+        sourcePath: "Sources/Adapters/LCPSQLite",
+        summary: "Migrates the LCP data saved by Readium 3.x in SQLite to the Keychain",
+        libraries: ["sqlite3"],
+        xcconfig: ["HEADER_SEARCH_PATHS": "$(SDKROOT)/usr/include/libxml2"],
+        dependencies: [
+            .readium("ReadiumShared"),
+            .readium("ReadiumLCP"),
+        ]
+    ),
 ]
