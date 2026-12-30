@@ -88,12 +88,12 @@ update-readium-css:
 
 .PHONY: lint-format
 lint-format:
-	swift run --package-path BuildTools swiftformat --lint .
+	swift run -c release --package-path BuildTools swiftformat --lint .
 
 .PHONY: format
 f: format
 format:
-	swift run --package-path BuildTools swiftformat .
+	swift run -c release --package-path BuildTools swiftformat .
 
 BRANCH ?= main
 
