@@ -18,12 +18,16 @@ jobs:
     name: Retry jobs without a runner
     runs-on: ubuntu-24.04
     # A run superseded by a newer commit is `cancelled` instead of `failure`.
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt <= 3
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt <= 5
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_NUMBER: ${{ github.event.workflow_run.run_number }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_REPO_ID: ${{ github.event.workflow_run.head_repository.id }}
 
     steps:
       - name: Re-run the jobs
@@ -31,10 +35,25 @@ jobs:
           set -eo pipefail
           jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100")
           lost=$(jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")
-          failed=$(jq '[.jobs[] | select(.conclusion == "failure")] | length' <<< "$jobs")
+          # Any other job which didn't succeed: failed, timed out or cancelled
+          # while running.
+          unsuccessful=$(jq '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length' <<< "$jobs")
+          failed=$((unsuccessful - lost))
           echo "$lost job(s) without a runner, $failed failed job(s)"
 
           # Don't retry when a job really failed, as it would run again too.
-          if [ "$lost" -gt 0 ] && [ "$failed" -eq 0 ]; then
-            gh run rerun "$RUN_ID" --failed
+          if [ "$lost" -eq 0 ] || [ "$failed" -gt 0 ]; then
+            exit 0
           fi
+
+          # Don't retry an outdated run. It would cancel the checks of the newer
+          # commit, as they share the same concurrency group.
+          newer=$(gh api -X GET "repos/$GH_REPO/actions/workflows/$WORKFLOW_ID/runs" -f branch="$HEAD_BRANCH" -f per_page=100 \
+            | jq --argjson number "$RUN_NUMBER" --arg repo "$HEAD_REPO_ID" \
+              '[.workflow_runs[] | select(.run_number > $number and (.head_repository.id | tostring) == $repo)] | length')
+          if [ "$newer" -gt 0 ]; then
+            echo "Superseded by $newer newer run(s)"
+            exit 0
+          fi
+
+          gh run rerun "$RUN_ID" --failed
