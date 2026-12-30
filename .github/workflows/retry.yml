@@ -1,0 +1,40 @@
+name: Retry Checks
+
+# Re-runs the jobs of the "Checks" workflow which were cancelled by GitHub
+# because no macOS runner was available. Such jobs are cancelled after waiting
+# for 15 minutes, before running any step.
+#
+# Note: `workflow_run` only triggers from the default branch.
+on:
+  workflow_run:
+    workflows: [ Checks ]
+    types: [ completed ]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Retry jobs without a runner
+    runs-on: ubuntu-24.04
+    # A run superseded by a newer commit is `cancelled` instead of `failure`.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt <= 3
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+
+    steps:
+      - name: Re-run the jobs
+        run: |
+          set -eo pipefail
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100")
+          lost=$(jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")
+          failed=$(jq '[.jobs[] | select(.conclusion == "failure")] | length' <<< "$jobs")
+          echo "$lost job(s) without a runner, $failed failed job(s)"
+
+          # Don't retry when a job really failed, as it would run again too.
+          if [ "$lost" -gt 0 ] && [ "$failed" -eq 0 ]; then
+            gh run rerun "$RUN_ID" --failed
+          fi

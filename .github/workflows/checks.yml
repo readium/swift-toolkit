@@ -79,7 +79,8 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: macos-26
+    # Runs on Linux as it doesn't need Xcode, and the macOS runners are scarce.
+    runs-on: ubuntu-24.04
     if: ${{ !github.event.pull_request.draft }}
     timeout-minutes: 60
     env:
@@ -168,7 +169,9 @@ jobs:
 
   int-spm:
     name: Integration (Swift Package Manager)
-    runs-on: macos-26
+    # The Intel runners are less busy than the Apple silicon ones. This job only
+    # builds the TestApp, so it is not affected by their slower simulators.
+    runs-on: macos-26-intel
     if: ${{ !github.event.pull_request.draft }}
     timeout-minutes: 60
     defaults:
@@ -178,6 +181,7 @@ jobs:
       name: LCP
       deployment: false
     env:
+      arch: x86_64
       # See the note in the `int-dev` job: this is empty for pull requests
       # opened from a fork, in which case the project is generated without LCP.
       LCP_URL_SPM: ${{ secrets.LCP_URL_SPM }}
