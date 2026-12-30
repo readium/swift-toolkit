@@ -79,9 +79,14 @@ jobs:
 
   lint:
     name: Lint
-    runs-on: macos-26
+    # Runs on Linux as it doesn't need Xcode, and the macOS runners are scarce.
+    runs-on: ubuntu-24.04
     if: ${{ !github.event.pull_request.draft }}
     timeout-minutes: 60
+    defaults:
+      run:
+        # Swift fails on Linux when `DEVELOPER_DIR` is set to a missing folder.
+        shell: env -u DEVELOPER_DIR bash -e {0}
     env:
       scripts: Sources/Navigator/EPUB/Scripts
 
@@ -168,7 +173,9 @@ jobs:
 
   int-spm:
     name: Integration (Swift Package Manager)
-    runs-on: macos-26
+    # The Intel runners are less busy than the Apple silicon ones. This job only
+    # builds the TestApp, so it is not affected by their slower simulators.
+    runs-on: macos-26-intel
     if: ${{ !github.event.pull_request.draft }}
     timeout-minutes: 60
     defaults:
@@ -178,6 +185,7 @@ jobs:
       name: LCP
       deployment: false
     env:
+      arch: x86_64
       # See the note in the `int-dev` job: this is empty for pull requests
       # opened from a fork, in which case the project is generated without LCP.
       LCP_URL_SPM: ${{ secrets.LCP_URL_SPM }}
@@ -191,8 +199,16 @@ jobs:
         run: |
           echo "commit_sha=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_ENV"
       - name: Install dependencies
+        # Homebrew doesn't provide an Intel binary of XcodeGen anymore. Building
+        # it from source takes more than 10 minutes.
+        env:
+          XCODEGEN_VERSION: 2.49.1
+          XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
         run: |
-          brew install xcodegen
+          curl --fail --silent --show-error --retry 3 -L --output "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
           # Preload the list of simulator for xcodebuild. The workflow is flaky without it.
           xcrun simctl list
       - name: Generate project
