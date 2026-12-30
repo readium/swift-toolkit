@@ -45,6 +45,19 @@ enum LCPSQLiteMigratorTests {
             ])
         }
 
+        @Test func addingTheDocumentKeepsTheImportedRights() async throws {
+            try fixture.copyDatabase(fromReadium: "3.11.1")
+            _ = try await fixture.migrate()
+            let licenses = fixture.licenses
+            #expect(try await licenses.license(for: "limited") == nil)
+
+            try await licenses.addLicense(licenseDocument(id: "limited", print: 10, copy: 100))
+
+            #expect(try await licenses.license(for: "limited")?.id == "limited")
+            #expect(try await licenses.rights(for: "limited") == [5, 60])
+            #expect(try await licenses.isDeviceRegistered(for: "limited"))
+        }
+
         @Test func customRepositories() async throws {
             try fixture.copyDatabase(fromReadium: "3.11.1")
             let licenses = InMemoryLCPLicenseRepository()
@@ -382,6 +395,38 @@ private nonisolated func counts(
     failed: Int = 0
 ) -> LCPSQLiteMigrator.Result.Counts {
     LCPSQLiteMigrator.Result.Counts(migrated: migrated, skipped: skipped, failed: failed)
+}
+
+private nonisolated func licenseDocument(id: String, print: Int, copy: Int) throws -> LicenseDocument {
+    try LicenseDocument(data: Data("""
+    {
+        "provider": "https://provider",
+        "id": "\(id)",
+        "issued": "2024-01-01T00:00:00Z",
+        "encryption": {
+            "profile": "http://readium.org/lcp/basic-profile",
+            "content_key": {
+                "algorithm": "http://www.w3.org/2001/04/xmlenc#aes256-cbc",
+                "encrypted_value": "dGVzdA=="
+            },
+            "user_key": {
+                "algorithm": "http://www.w3.org/2001/04/xmlenc#sha256",
+                "text_hint": "Hint",
+                "key_check": "dGVzdA=="
+            }
+        },
+        "links": [
+            {"rel": "publication", "href": "https://test.com/publication", "type": "application/epub+zip"},
+            {"rel": "hint", "href": "https://test.com/hint", "type": "text/html"}
+        ],
+        "rights": {"print": \(print), "copy": \(copy)},
+        "signature": {
+            "algorithm": "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256",
+            "certificate": "dGVzdA==",
+            "value": "dGVzdA=="
+        }
+    }
+    """.utf8))
 }
 
 private extension LCPLicenseRepository {
