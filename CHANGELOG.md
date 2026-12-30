@@ -19,6 +19,10 @@ All notable changes to this project will be documented in this file. Take a look
 * Japanese publications following the EBPAJ EPUB 3 production guide are now rendered with the iOS fonts, such as Hiragino Mincho and Hiragino Sans, instead of the Windows fonts they reference.
 * New `ContentInsetPolicy` to compute the insets around the publication content, given in the navigator configuration. Extend the `clearingSystemBars(minimum:)` and `clearingCutoutEdges` presets with `map(_:)`, or write your own, [see the user guide](docs/Guides/Navigator/Navigator.md#content-insets).
 
+#### LCP
+
+* The optional `ReadiumAdapterLCPSQLite` module is back with only a `LCPSQLiteMigrator`, which moves the passphrases, device registrations and remaining rights saved by Readium 3.x from SQLite to the Keychain repositories, or to your own. It no longer depends on `SQLite.swift`, [see the migration guide](docs/Migration%20Guide.md#migrating-the-lcp-data-from-readium-3x).
+
 ### Changed
 
 #### Shared
@@ -242,7 +246,7 @@ All notable changes to this project will be documented in this file. Take a look
 
 ### Removed
 
-* The deprecated `ReadiumAdapterGCDWebServer` and `ReadiumAdapterLCPSQLite` adapter packages have been removed.
+* The deprecated `ReadiumAdapterGCDWebServer` and `ReadiumAdapterLCPSQLite` adapter packages have been removed. To keep the LCP data saved with `ReadiumAdapterLCPSQLite`, [see the migration guide](docs/Migration%20Guide.md#migrating-the-lcp-data-from-readium-3x).
 * The `ReadiumInternal` package has been removed. Its utilities were internal helpers and are now folded into `ReadiumShared` with `package` visibility. If you imported `ReadiumInternal` directly, remove the import.
 
 

@@ -332,6 +332,107 @@ let pdfConfig = PDFNavigatorViewController.Configuration(
 )
 ```
 
+### Migrating the LCP data from Readium 3.x
+
+> [!NOTE]
+> You can skip this section if your app never used the repositories of `ReadiumAdapterLCPSQLite`.
+
+The SQLite repositories of `ReadiumAdapterLCPSQLite` were removed in 4.0. Without a migration, your users lose their passphrases and the registration status of their device.
+
+`ReadiumAdapterLCPSQLite` is back as an optional module, which only contains a migrator for this data. It uses the SQLite library of the system and doesn't depend on `SQLite.swift` anymore.
+
+1. Use the Keychain repositories with the `LCPService`:
+
+    ```diff
+    +let licenseRepository = LCPKeychainLicenseRepository()
+    +let passphraseRepository = LCPKeychainPassphraseRepository()
+    +
+     let lcpService = LCPService(
+         client: LCPClient(),
+         deviceName: UIDevice.current.name,
+    -    licenseRepository: try! LCPSQLiteLicenseRepository(),
+    -    passphraseRepository: try! LCPSQLitePassphraseRepository(),
+    +    licenseRepository: licenseRepository,
+    +    passphraseRepository: passphraseRepository,
+         assetRetriever: assetRetriever,
+         httpClient: httpClient
+     )
+    ```
+
+2. Keep the `ReadiumAdapterLCPSQLite` dependency in your project, or add it if you already removed it:
+    * **Swift Package Manager:** Add the `ReadiumAdapterLCPSQLite` product to your target dependencies.
+    * **CocoaPods:** Add `pod 'ReadiumAdapterLCPSQLite'` to your `Podfile`, with the same version as `ReadiumLCP`, and run `pod install`.
+
+3. Run the migrator with the same repositories every time your app launches, **before opening any publication**. When a publication is opened first, its license is stored and the migrator then skips it.
+
+    ```swift
+    import ReadiumAdapterLCPSQLite
+    import ReadiumLCP
+
+    let migrator = LCPSQLiteMigrator(
+        licenseRepository: licenseRepository,
+        passphraseRepository: passphraseRepository
+    )
+
+    do {
+        let result = try await migrator.migrate()
+        if !result.isSuccess {
+            // Some rows could not be migrated. The database is kept, to try
+            // again at the next launch.
+            print("Failed to migrate \(result.licenses.failed) licenses and \(result.passphrases.failed) passphrases")
+        }
+    } catch {
+        // The database could not be read. Nothing was migrated, and the file is
+        // left untouched.
+        print("Failed to read the legacy LCP database: \(error)")
+    }
+    ```
+
+- The migrator does nothing when there is no legacy database.
+- The items already in the repositories are never overwritten.
+- The legacy database is deleted when no row failed to migrate.
+
+#### Migrating to custom repositories
+
+The migrator also works with your own repositories:
+
+- A `LCPPassphraseRepository` doesn't need any change.
+- A `LCPLicenseRepository` must also conform to `LCPLicenseRightsImporter`, because Readium 3.x didn't save the license documents. Your repository must be able to store a license without its document, which is added by `addLicense()` when the user opens the publication.
+
+```swift
+import ReadiumAdapterLCPSQLite
+import ReadiumLCP
+
+extension CustomLicenseRepository: LCPLicenseRightsImporter {
+    func importLicenseRights(
+        for licenseID: LicenseDocument.ID,
+        rights: LCPConsumableUserRights,
+        registered: Bool
+    ) async throws -> Bool {
+        // Never overwrite an existing license.
+        guard try await !database.hasLicense(id: licenseID) else {
+            return false
+        }
+
+        try await database.insertLicense(
+            id: licenseID,
+            document: nil,
+            printsLeft: rights.print,
+            copiesLeft: rights.copy,
+            registered: registered
+        )
+        return true
+    }
+}
+```
+
+> [!IMPORTANT]
+> When `addLicense()` is called for an imported license, it must add the document without overwriting the rights and the registration status.
+
+#### Removing the migrator
+
+Remove the `ReadiumAdapterLCPSQLite` dependency when you no longer support upgrading from a version of your app using the SQLite repositories.
+
 ## 4.0.0-alpha.3
 
 ### Resource loading errors
@@ -535,6 +636,10 @@ There is no replacement for them. For each one you were using, either copy the o
 
 ### Readium LCP
 
+#### Removal of the SQLite repositories
+
+The SQLite repositories of `ReadiumAdapterLCPSQLite` have been removed. If your app used them, [migrate their data to the Keychain](#migrating-the-lcp-data-from-readium-3x) to not lose the passphrases and rights of your users. The migrator is not available in the 4.0.0-alpha.1 to 4.0.0-alpha.3 versions.
+
 #### Required `deviceName` in `LCPService`
 
 `LCPService.init` now requires an explicit `deviceName`. We recommend passing `UIDevice.current.name`:
@@ -690,6 +795,9 @@ Remove the `httpServer` parameter when creating an `EPUBNavigatorViewController`
 > The PDF navigator still requires an HTTP server. If you are not using the PDF navigator, you can remove the `ReadiumAdapterGCDWebServer` dependency from your project.
 
 ### Migrating LCP Repositories from SQLite to the Keychain
+
+> [!NOTE]
+> These instructions are for the versions 3.8 to 3.11. If you are upgrading straight to 4.0, [follow these ones instead](#migrating-the-lcp-data-from-readium-3x).
 
 The `ReadiumAdapterLCPSQLite` module is now deprecated. `ReadiumLCP` provides built-in Keychain-based repositories that are more secure, persist across app reinstalls, and optionally synchronize across devices via iCloud Keychain.
 

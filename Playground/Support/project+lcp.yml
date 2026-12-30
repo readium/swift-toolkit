@@ -21,6 +21,9 @@ targets:
         product: R2LCPClient
       - package: Readium
         product: ReadiumLCP
+      # Not used by the Playground, but it hosts the LCP tests.
+      - package: Readium
+        product: ReadiumAdapterLCPSQLite
 
   ReadiumLCPTests:
     type: bundle.unit-test

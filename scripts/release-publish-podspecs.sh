@@ -20,6 +20,7 @@ PODSPECS=(
     "ReadiumNavigator"
     "ReadiumOPDS"
     "ReadiumLCP"
+    "ReadiumAdapterLCPSQLite"
 )
 
 # Argument parsing

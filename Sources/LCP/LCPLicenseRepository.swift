@@ -16,7 +16,7 @@ public protocol LCPLicenseRepository: Sendable {
     /// * When adding a license for the first time, you **must** initialize the consumable user rights with
     /// `licenseDocument.rights`.
     /// * If the license already exists in the repository, it is updated **without overwriting** the existing
-    /// consumable user rights.
+    /// consumable user rights and device registration status.
     func addLicense(_ licenseDocument: LicenseDocument) async throws
 
     /// Returns the `LicenseDocument` saved with the given `id`.

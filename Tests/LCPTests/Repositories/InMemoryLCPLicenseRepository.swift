@@ -5,9 +5,10 @@
 //
 
 import Foundation
+import ReadiumAdapterLCPSQLite
 @testable import ReadiumLCP
 
-actor InMemoryLCPLicenseRepository: LCPLicenseRepository {
+actor InMemoryLCPLicenseRepository: LCPLicenseRepository, LCPLicenseRightsImporter {
     private var licenses: [LicenseDocument.ID: LicenseDocument] = [:]
     private var registeredDevices: Set<LicenseDocument.ID> = []
     private var rights: [LicenseDocument.ID: LCPConsumableUserRights] = [:]
@@ -46,5 +47,20 @@ actor InMemoryLCPLicenseRepository: LCPLicenseRepository {
         let result = try changes(&current)
         rights[id] = current
         return result
+    }
+
+    func importLicenseRights(
+        for licenseID: LicenseDocument.ID,
+        rights: LCPConsumableUserRights,
+        registered: Bool
+    ) async throws -> Bool {
+        guard self.rights[licenseID] == nil else {
+            return false
+        }
+        self.rights[licenseID] = rights
+        if registered {
+            registeredDevices.insert(licenseID)
+        }
+        return true
     }
 }

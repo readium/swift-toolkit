@@ -53,8 +53,14 @@ public actor LCPKeychainLicenseRepository: LCPLicenseRepository, Loggable {
 
     /// Initializes a Keychain-based license repository.
     public init() {
+        self.init(serviceName: "org.readium.lcp.licenses")
+    }
+
+    /// Initializes a repository using a custom Keychain service, to isolate the
+    /// tests from the real one.
+    init(serviceName: String) {
         keychain = Keychain(
-            serviceName: "org.readium.lcp.licenses",
+            serviceName: serviceName,
             // The licenses and rights must not be synchronized across devices.
             synchronizable: false
         )
@@ -171,14 +177,18 @@ public actor LCPKeychainLicenseRepository: LCPLicenseRepository, Loggable {
     ///   - licenseID: The license identifier
     ///   - rights: The consumable user rights to store
     ///   - registered: Whether the device is registered for this license
+    /// - Returns: `false` when the license already exists in the repository, in
+    ///   which case it is left untouched.
+    @_spi(LCPMigration)
+    @discardableResult
     public func importLicenseRights(
         for licenseID: LicenseDocument.ID,
         rights: LCPConsumableUserRights,
         registered: Bool
-    ) async throws {
+    ) async throws -> Bool {
         // We don't overwrite the rights if the license already exists.
         guard try getLicense(for: licenseID) == nil else {
-            return
+            return false
         }
 
         // Create new entry without the full license document, which will
@@ -193,6 +203,7 @@ public actor LCPKeychainLicenseRepository: LCPLicenseRepository, Loggable {
             updated: Date()
         )
         try addLicense(newData, for: licenseID)
+        return true
     }
 
     // MARK: - Keychain Access
