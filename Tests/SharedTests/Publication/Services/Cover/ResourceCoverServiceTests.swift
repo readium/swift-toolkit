@@ -63,6 +63,65 @@ enum ResourceCoverServiceTests {
             #expect(image?.pngData() == cover.pngData())
         }
 
+        struct HTMLCoverPage: Sendable, CustomTestStringConvertible {
+            let name: String
+            let readingOrder: [Link]
+            var resources: [Link] = []
+            var expected = "cover.jpg"
+
+            var testDescription: String {
+                name
+            }
+        }
+
+        @Test(arguments: [
+            // An EPUB cover page listed in the landmarks, with the cover image
+            // as its manifest fallback.
+            HTMLCoverPage(
+                name: "cover alternate of a cover page",
+                readingOrder: [
+                    Link(href: "cover.xhtml", mediaType: .xhtml, rel: .cover, alternates: [
+                        Link(href: "cover.jpg", mediaType: .jpeg, rel: .cover),
+                    ]),
+                ]
+            ),
+            HTMLCoverPage(
+                name: "alternate without the cover relation of a cover page",
+                readingOrder: [
+                    Link(href: "chapter1.xhtml", mediaType: .xhtml),
+                    Link(href: "cover.xhtml", mediaType: .xhtml, rel: .cover, alternates: [
+                        Link(href: "cover.jpg", mediaType: .jpeg),
+                    ]),
+                ]
+            ),
+            HTMLCoverPage(
+                name: "cover resource over the cover alternate of a cover page",
+                readingOrder: [
+                    Link(href: "cover.xhtml", mediaType: .xhtml, rel: .cover, alternates: [
+                        Link(href: "cover.jpg", mediaType: .jpeg, rel: .cover),
+                    ]),
+                ],
+                resources: [Link(href: "cover2.jpg", mediaType: .jpeg, rel: .cover)],
+                expected: "cover2.jpg"
+            ),
+            HTMLCoverPage(
+                name: "first reading order item when the cover page has no image",
+                readingOrder: [
+                    Link(href: "cover.jpg", mediaType: .jpeg),
+                    Link(href: "cover.xhtml", mediaType: .xhtml, rel: .cover),
+                ]
+            ),
+        ])
+        func findsImageWithHTMLCoverPage(_ example: HTMLCoverPage) async throws {
+            let pub = makePublication(
+                readingOrder: example.readingOrder,
+                resources: example.resources
+            )
+            let image = try await pub.cover().get()
+            let expected = try #require(UIImage(data: fixtures.data(at: example.expected)))
+            #expect(image?.pngData() == expected.pngData())
+        }
+
         @Test func capsSVGCoverAtDefaultMaxSize() async throws {
             // SVG canvas is 1400×2100, which exceeds defaultCoverMaxSize.
             // cover() must cap it to the default maximum.
