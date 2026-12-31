@@ -63,6 +63,7 @@ All notable changes to this project will be documented in this file. Take a look
 #### Shared
 
 * `DocumentTypes.supportedUTTypes` now includes the types the system registered for the supported file extensions. Files such as `.cbz` were disabled in the document pickers when another app exported its own type for their extension.
+* Fixed a crash when reading a very large range from a `BufferingResource`, such as `1000 ..< .max`.
 
 #### Navigator
 
