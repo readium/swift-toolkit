@@ -2,6 +2,26 @@
 
 All migration steps necessary in reading apps to upgrade to major versions of the Swift Readium toolkit will be documented in this file.
 
+## Upgrading with an AI agent
+
+The `upgrade-readium` skill helps a coding agent upgrade Readium to a newer version in your app, by following this guide. It updates the dependency, adapts your code and migrates the data of your users. It asks for your decisions before making any change, and never commits.
+
+With [Claude Code](https://claude.com/product/claude-code), install the plugin then run the skill from your app's repository, with the version you want to upgrade to:
+
+```
+/plugin marketplace add readium/swift-toolkit
+/plugin install readium-swift@readium-swift
+/readium-swift:upgrade-readium 4.0
+```
+
+With another coding agent, install the skill with [`skills`](https://github.com/vercel-labs/skills), then ask your agent to upgrade Readium:
+
+```
+npx skills add readium/swift-toolkit --skill upgrade-readium -g
+```
+
+The `-g` option installs it in your home folder, to not add files to your app's repository. You can also copy the [`upgrade-readium` folder](../skills/upgrade-readium) to the skills folder of your agent, in your home folder.
+
 ## Unreleased
 
 ### Language
@@ -501,6 +521,21 @@ func navigator(_ navigator: AudioNavigator, playbackDidChange info: MediaPlaybac
 
 See the [Audiobook guide](Guides/Navigator/Audiobook.md#observing-the-playback) to learn how to observe and control the playback.
 
+#### Skipping across resources
+
+`AudioNavigator.seek(by:)` now moves over to the previous or next resources when skipping past the start or the end of the current one. It used to stop at its bounds. If your app switched to the adjacent resource itself, for example in its skip buttons, you can remove this code:
+
+```diff
+-if time + 30 > duration {
+-    await navigator.goForward()
+-} else {
+-    await navigator.seek(by: 30)
+-}
++await navigator.seek(by: 30)
+```
+
+To stay in the current resource, use `seek(to:)` with a time between its bounds.
+
 #### Audio session changes
 
 ##### Custom `AudioSessionManaging` implementations
@@ -577,6 +612,8 @@ let navigator = try EPUBNavigatorViewController(
     )
 )
 ```
+
+The reported `href`s then point to the bitmaps, like the locations saved with the previous version. As they are not in `publication.readingOrder` anymore, use `navigator.readingOrder` to look them up.
 
 
 ## 4.0.0-alpha.1

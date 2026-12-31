@@ -1,0 +1,14 @@
+{
+  "name": "readium-swift",
+  "description": "Skills for the Readium Swift toolkit.",
+  "owner": {
+    "name": "Readium Foundation"
+  },
+  "plugins": [
+    {
+      "name": "readium-swift",
+      "source": "./skills",
+      "description": "Skills for the developers of reading apps using the Readium Swift toolkit."
+    }
+  ]
+}

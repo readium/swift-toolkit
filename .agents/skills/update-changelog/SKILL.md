@@ -3,6 +3,8 @@ name: update-changelog
 description: Updates or adds entries to CHANGELOG.md based on the changes in the
   current branch. Use this skill whenever the user asks to update the changelog,
   add a changelog entry or document changes.
+metadata:
+  internal: true
 ---
 
 # Update CHANGELOG

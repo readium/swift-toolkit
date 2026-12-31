@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APP: Readium CURRENT to TARGET</title>
+<style>
+  body { max-width: 900px; margin: 2em auto 4em; padding: 0 1em; font: 16px/1.5 system-ui, sans-serif; color: #222; }
+  h1, h2, h3 { line-height: 1.25; }
+  h2 { margin-top: 2em; padding-bottom: 0.25em; border-bottom: 1px solid #ddd; }
+  a { color: #0645ad; }
+  code { font-size: 0.875em; overflow-wrap: break-word; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 0.5em; border: 1px solid #ddd; text-align: left; vertical-align: top; }
+  th { background: #f5f5f5; }
+  li { margin: 0.5em 0; }
+  summary { cursor: pointer; }
+  .attention { padding: 0.25em 1em; border-left: 4px solid #d97706; background: #fff8eb; }
+  .attention h2 { margin-top: 0.5em; border: 0; }
+  .failed { padding: 0.25em 0.5em; border-left: 4px solid #cf222e; background: #ffebe9; }
+  .untested { padding: 0.25em 0.5em; border-left: 4px solid #d97706; background: #fff8eb; }
+  .pair { display: flex; flex-wrap: wrap; gap: 1.5em; }
+  .pair figure { margin: 0; }
+  .pair figcaption { margin-bottom: 0.25em; color: #666; }
+  .pair img { max-width: 100%; max-height: 600px; border: 1px solid #ddd; }
+  @media print { body { margin: 0; } h2, h3, tr, figure { break-after: avoid; break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<!--
+  Fill in this template and remove its comments. Replace the words in capitals. Remove the empty
+  sections, except "To test". Don't add any style or external resource.
+-->
+
+<h1>APP: Readium CURRENT to TARGET</h1>
+
+<p>RESULT IN ONE OR TWO SENTENCES. Nothing is committed.</p>
+
+<!-- Only if the work is split in several parts. -->
+<h2>Progress</h2>
+<ol>
+  <li>PART (done)</li>
+  <li>PART (to do)</li>
+</ol>
+
+<!-- What the user must decide or fix: failed checks, decisions to confirm. -->
+<div class="attention">
+<h2>Needs your attention</h2>
+<ul>
+  <li>ISSUE, ITS CONSEQUENCE AND WHAT TO DO</li>
+</ul>
+</div>
+
+<p><strong><a href="#to-test">Go to the manual tests</a></strong></p>
+
+<h2>Decisions</h2>
+<table>
+  <tr><th>Question</th><th>Decision</th></tr>
+  <tr><td>QUESTION</td><td>DECISION</td></tr>
+</table>
+
+<h2>Changes</h2>
+<!-- One table for each part, if the work is split. -->
+<table>
+  <tr><th>Change</th><th>Files</th><th>Documentation</th></tr>
+  <tr><td>WHAT CHANGED AND WHY</td><td><code>FILE</code></td><td><a href="LINK">SECTION</a></td></tr>
+</table>
+
+<h2>What your users will notice</h2>
+
+<h3>VISIBLE CHANGE</h3>
+<p>EXPLANATION. <a href="LINK">DOCUMENTATION SECTION</a></p>
+<div class="pair">
+  <figure><figcaption>Before (CURRENT)</figcaption><img src="shots/NAME-before.png" alt="WHAT THE SCREEN SHOWS"></figure>
+  <figure><figcaption>After (TARGET)</figcaption><img src="shots/NAME-after.png" alt="WHAT THE SCREEN SHOWS"></figure>
+</div>
+
+<h2>Screens that should look the same</h2>
+<details>
+  <summary>Show the screenshots</summary>
+  <h3>FORMAT OR THEME</h3>
+  <div class="pair">
+    <figure><figcaption>Before (CURRENT)</figcaption><img src="shots/NAME-before.png" alt="WHAT THE SCREEN SHOWS"></figure>
+    <figure><figcaption>After (TARGET)</figcaption><img src="shots/NAME-after.png" alt="WHAT THE SCREEN SHOWS"></figure>
+  </div>
+</details>
+
+<h2 id="to-test">To test</h2>
+<!-- Only if there was no automated test. In this case, don't mark any check. -->
+<p>These checks were not tested automatically.</p>
+<p>Follow the list from top to bottom. Your ticks are saved in this browser.</p>
+
+<!-- The id of each check must be unique, and must not change when the report is updated.
+     With an automated test, use the "failed" form for a check that still fails, and the "untested"
+     form for a check that was not tested, or only in part. The other ones passed. -->
+<h3>Data migration</h3>
+<ol>
+  <li><label><input type="checkbox" id="test-NAME"> WHAT TO DO. <strong>Expected:</strong> WHAT THE USER SHOULD SEE.</label></li>
+</ol>
+
+<h3>Changed features</h3>
+<ol>
+  <li class="failed"><label><input type="checkbox" id="test-NAME"> WHAT TO DO. <strong>Expected:</strong> WHAT THE USER SHOULD SEE.</label><br><strong>Failed in the simulator:</strong> WHAT HAPPENED INSTEAD, AND THE CAUSE IF KNOWN.</li>
+  <li class="untested"><label><input type="checkbox" id="test-NAME"> WHAT TO DO. <strong>Expected:</strong> WHAT THE USER SHOULD SEE.</label><br><strong>Not tested in the simulator:</strong> THE PART THAT WAS NOT TESTED, OR THE REASON.</li>
+  <li><label><input type="checkbox" id="test-NAME"> WHAT TO DO. <strong>Expected:</strong> WHAT THE USER SHOULD SEE.</label></li>
+</ol>
+
+<h3>On a real device only</h3>
+<ol>
+  <li class="untested"><label><input type="checkbox" id="test-NAME"> WHAT TO DO. <strong>Expected:</strong> WHAT THE USER SHOULD SEE.</label><br><strong>Not tested in the simulator.</strong></li>
+</ol>
+
+<h2>Follow-up</h2>
+<!-- What failed, was skipped or could not be verified, and what to do before or after the release. -->
+<ul>
+  <li>TASK AND REASON</li>
+</ul>
+
+<script>
+  // Saves the ticks in the browser.
+  for (const box of document.querySelectorAll("input[type=checkbox]")) {
+    const key = document.title + "/" + box.id;
+    try {
+      box.checked = localStorage.getItem(key) === "1";
+      box.addEventListener("change", () => localStorage.setItem(key, box.checked ? "1" : "0"));
+    } catch {}
+  }
+</script>
+</body>
+</html>

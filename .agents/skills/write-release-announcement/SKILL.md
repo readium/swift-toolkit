@@ -4,6 +4,8 @@ description: >
   Write a blog post and Discord announcement for a new Readium Swift Toolkit release.
   Use this skill whenever the user wants to announce a new version, write a blog post,
   or draft a Discord post.
+metadata:
+  internal: true
 ---
 
 ## Overview

@@ -1,0 +1,10 @@
+{
+  "name": "readium-swift",
+  "description": "Skills for the developers of reading apps using the Readium Swift toolkit.",
+  "author": {
+    "name": "Readium Foundation"
+  },
+  "homepage": "https://github.com/readium/swift-toolkit",
+  "license": "BSD-3-Clause",
+  "skills": ["./"]
+}
