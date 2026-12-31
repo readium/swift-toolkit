@@ -114,6 +114,26 @@ class BufferingResourceTests: XCTestCase {
         XCTAssertEqual(result, data[1990 ..< 1995])
     }
 
+    /// Out-of-range indexes are clamped, even when the length of the range
+    /// can't be represented as an `Int`.
+    func testReadRangeLargerThanIntMax() async throws {
+        let sut = sut(bufferSize: 1024)
+
+        // Without any buffered data.
+        var result = try await sut.read(range: 1000 ..< .max).get()
+        XCTAssertEqual(result, data[1000...])
+
+        // Overlapping the buffer, which holds the end of the resource.
+        result = try await sut.read(range: 161_000 ..< .max).get()
+        XCTAssertEqual(result, data[161_000...])
+    }
+
+    /// A range starting past `Int.max` is out of range, and must not trap.
+    func testReadRangeStartingNearUInt64Max() async throws {
+        let result = try await sut().read(range: (.max - 10) ..< .max).get()
+        XCTAssertEqual(result, Data())
+    }
+
     private let file = FileURL(url: TestPublications.url(for: "childrens-literature.epub"))!
     private lazy var data = try! Data(contentsOf: file.url)
     private lazy var resource = FileResource(file: file)
