@@ -2,7 +2,7 @@
 """
 Renders the Mermaid diagrams of the user guides to SVG.
 
-Usage: python3 -I .claude/skills/write-guide/scripts/render-diagrams.py docs/Guides/Timeline.md [...]
+Usage: python3 -I .agents/skills/write-guide/scripts/render-diagrams.py docs/Guides/Timeline.md [...]
 
 Each diagram is kept in the guide as an HTML comment holding a Mermaid code
 block, immediately followed by the image it renders to:

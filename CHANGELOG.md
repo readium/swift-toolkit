@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file. Take a look
 
 ### Added
 
+* New `upgrade-readium` skill to upgrade Readium in your app with a coding agent, [see the migration guide](docs/Migration%20Guide.md#upgrading-with-an-ai-agent).
+
 #### Navigator
 
 * New EPUB preferences for reflowable resources:

@@ -4,6 +4,8 @@ description: Use this skill to write user guides about features in the Readium S
   Invoke whenever the user wants to document a feature, API, or workflow — whether they say
   "write docs for X", "document this feature", "create a guide for Y", "write a user guide",
   or "explain how to use Z".
+metadata:
+  internal: true
 ---
 
 # Readium Guide Writer
@@ -167,7 +169,7 @@ gantt
 After adding or changing a diagram, render the SVGs of the guide with:
 
 ```bash
-python3 -I .claude/skills/write-guide/scripts/render-diagrams.py "docs/Guides/Guide Name.md"
+python3 -I .agents/skills/write-guide/scripts/render-diagrams.py "docs/Guides/Guide Name.md"
 ```
 
 The script requires Node.js (it runs the Mermaid CLI with `npx`) and Google Chrome, or a
