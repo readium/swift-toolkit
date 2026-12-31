@@ -64,7 +64,8 @@ public struct EPUBPreferences: ConfigurablePreferences, Sendable {
 
     /// Enable hyphenation.
     ///
-    /// When unset, Readium CSS hyphenates the text only when it is justified.
+    /// When unset, justified text is hyphenated, and any other text follows the
+    /// styles of the publication.
     public var hyphens: Bool?
 
     /// Inverts the colors of the gaiji images when `true`.

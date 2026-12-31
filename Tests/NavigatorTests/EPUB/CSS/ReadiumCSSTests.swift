@@ -446,6 +446,38 @@ struct ReadiumCSSTests {
         #expect(props["--USER__lineLength"] == .some(nil))
     }
 
+    struct HyphensCase: Sendable, CustomTestStringConvertible {
+        let name: String
+        let hyphens: Bool?
+        let textAlign: ReadiumNavigator.TextAlignment?
+        let expected: String?
+
+        var testDescription: String {
+            name
+        }
+    }
+
+    /// Readium CSS doesn't hyphenate the justified text by itself.
+    @Test(arguments: [
+        HyphensCase(name: "unset with justified text", hyphens: nil, textAlign: .justify, expected: "auto"),
+        HyphensCase(name: "disabled with justified text", hyphens: false, textAlign: .justify, expected: "none"),
+        HyphensCase(name: "enabled with left-aligned text", hyphens: true, textAlign: .left, expected: "auto"),
+        HyphensCase(name: "unset with left-aligned text", hyphens: nil, textAlign: .left, expected: nil),
+        HyphensCase(name: "unset without text alignment", hyphens: nil, textAlign: nil, expected: nil),
+    ])
+    func updateHyphenatesJustifiedTextByDefault(_ test: HyphensCase) {
+        var css = ReadiumCSS(baseURL: baseURL)
+        css.update(
+            with: EPUBSettings(
+                preferences: EPUBPreferences(hyphens: test.hyphens, textAlign: test.textAlign),
+                defaults: EPUBDefaults(),
+                metadata: Metadata(title: "Test")
+            ),
+            userInterfaceIdiom: .phone
+        )
+        #expect(css.userProperties.cssProperties()["--USER__bodyHyphens"] == .some(test.expected))
+    }
+
     struct LineLengthCase: Sendable, CustomTestStringConvertible {
         let name: String
         let idiom: UIUserInterfaceIdiom

@@ -147,7 +147,10 @@ extension ReadiumCSS {
             paraIndent: settings.paragraphIndent.map { CSSRemLength($0) },
             wordSpacing: settings.wordSpacing.map { CSSRemLength($0) },
             letterSpacing: settings.letterSpacing.map { CSSRemLength($0) },
-            bodyHyphens: settings.hyphens.map { $0 ? .auto : .none },
+            // Readium CSS doesn't hyphenate justified text by itself, which
+            // would leave large gaps between the words.
+            bodyHyphens: (settings.hyphens ?? (settings.textAlign == .justify ? true : nil))
+                .map { $0 ? .auto : .none },
             ligatures: settings.ligatures.map { $0 ? .common : .none },
             a11yNormalize: settings.textNormalization,
             noRuby: settings.noRuby,

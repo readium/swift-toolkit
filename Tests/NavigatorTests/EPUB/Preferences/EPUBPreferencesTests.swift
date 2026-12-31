@@ -1117,7 +1117,8 @@ private let cssTable: [(preferences: EPUBPreferences, expected: [String: String?
     (EPUBPreferences(readingProgression: .rtl), [:]),
     (EPUBPreferences(scroll: true), ["--USER__view": "readium-scroll-on"]),
     (EPUBPreferences(spread: .always), [:]),
-    (EPUBPreferences(textAlign: .justify), ["--USER__textAlign": "justify"]),
+    // Justified text is hyphenated by default.
+    (EPUBPreferences(textAlign: .justify), ["--USER__bodyHyphens": "auto", "--USER__textAlign": "justify"]),
     (EPUBPreferences(textAlign: .left), ["--USER__textAlign": "left"]),
     (EPUBPreferences(textAlign: .right), ["--USER__textAlign": "right"]),
     (EPUBPreferences(textAlign: .start), ["--USER__textAlign": "start"]),
