@@ -172,6 +172,18 @@ See [the Preferences guide](Guides/Navigator/Preferences.md#colors-and-themes) f
 
 The previous dark theme also inverted the gaiji (images used for the characters missing from the fonts in Japanese publications), unless the images were darkened. Set `invertGaiji` to `true` along with your dark colors to keep them readable.
 
+##### Theme colors in your own CSS
+
+If your own CSS uses the colors of the page, for example in a custom `HTMLDecorationTemplate`, it no longer follows the theme. For example, a label drawn over the page would keep a white background with a dark theme.
+
+The `--RS__backgroundColor`, `--RS__textColor`, `--RS__linkColor` and `--RS__visitedColor` variables now only hold the default colors. Use the matching `--USER__` variable first, which is set only when the color preference is set:
+
+```diff
+-background-color: var(--RS__backgroundColor) !important
++background-color: var(--USER__backgroundColor, var(--RS__backgroundColor)) !important
+```
+
+The `readium-night-on` and `readium-sepia-on` flags are also removed from the `style` attribute of the root element. Replace the CSS rules using them with the variables above.
 
 #### Image filters
 
@@ -267,6 +279,7 @@ When you map the `LegacyEPUBPreferences` saved with Readium 3.x to your model ([
 * `imageFilter`: with the dark theme, `.darken` becomes `darkenImages = 0.2` and `.invert` becomes `invertImages = true`. With another theme, drop the filter, as it was not applied.
 * `theme`: `.dark` and `.sepia` become the colors listed [above](#themes), and `.light` leaves the colors unset. The `textColor` and `backgroundColor` saved along with the theme took precedence over its colors. `.dark` also inverted the gaiji (`invertGaiji = true`), unless `imageFilter` was `.darken`.
 * `publisherStyles`: when `true`, drop the preferences it disabled (`hyphens`, `letterSpacing`, `ligatures`, `lineHeight`, `paragraphIndent`, `paragraphSpacing`, `textAlign` and `wordSpacing`), as they now apply as soon as they are set. When `false` or missing, keep them. If your app kept the default `EPUBDefaults.publisherStyles` (`true`), these preferences saved without an explicit `publisherStyles` were ignored and will now be applied.
+* `letterSpacing`: divide the value by two, as it is [no longer halved](#other-preference-changes) by the navigator.
 * `typeScale` has no equivalent.
 
 The colors are packed RGB integers, which you can convert with `Color(rawValue:)`. The decoding is lenient: an invalid value drops only its preference, instead of failing to decode all of them.
@@ -706,6 +719,18 @@ func updateUserRights<T: Sendable>(
 
 ## 3.9.0
 
+### Storing the `DirectionalNavigationAdapter`
+
+The navigator doesn't retain the `DirectionalNavigationAdapter` anymore. If you don't store it, it is deallocated immediately and the edge taps and arrow keys no longer turn the pages, without any compiler warning.
+
+```diff
+-DirectionalNavigationAdapter().bind(to: navigator)
++// Property of your view controller.
++private let directionalNavigationAdapter = DirectionalNavigationAdapter()
++
++directionalNavigationAdapter.bind(to: navigator)
+```
+
 ### Removing the HTTP Server from the PDF Navigator
 
 The PDF navigator no longer requires an HTTP server. The `httpServer` parameter of `PDFNavigatorViewController` is now deprecated and can be removed:
@@ -925,7 +950,8 @@ Instead, setup your observers after initializing the navigator. Return `true` if
 ///
 /// Bind it to the navigator before adding your own observers to prevent
 /// triggering your actions when turning pages.
-DirectionalNavigationAdapter().bind(to: navigator)
+directionalNavigationAdapter = DirectionalNavigationAdapter()
+directionalNavigationAdapter.bind(to: navigator)
 
 // Clear the current search highlight on tap.
 navigator.addObserver(.tap { [weak self] _ in

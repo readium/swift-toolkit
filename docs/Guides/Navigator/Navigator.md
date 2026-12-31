@@ -166,7 +166,9 @@ Readium provides a `DirectionalNavigationAdapter` helper to turn pages when the 
 Bind it to your `Navigator` instance before adding your own input observers, so it takes precedence.
 
 ```swift
-DirectionalNavigationAdapter().bind(to: navigator)
+// Store the adapter in a property, as the navigator doesn't retain it.
+directionalNavigationAdapter = DirectionalNavigationAdapter()
+directionalNavigationAdapter.bind(to: navigator)
 
 // Toggle the navigation bar when the user taps outside the edge zones.
 token = navigator.addObserver(.tap { [weak self] _ in
