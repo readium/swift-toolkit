@@ -64,7 +64,9 @@ public actor BufferingResource: Resource, Loggable {
         }
 
         // Reading the whole resource bypasses buffering to keep things simple.
-        guard let requestedRange = range, !requestedRange.isEmpty else {
+        // The range is clamped so that its length fits in an `Int` and the
+        // read-ahead can't overflow.
+        guard let requestedRange = range?.clampedToInt(), !requestedRange.isEmpty else {
             return await resource.stream(range: range, consume: consume)
         }
 
