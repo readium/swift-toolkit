@@ -109,7 +109,7 @@ You are ready to release a new version of the Swift toolkit? Great, follow these
         ```shell
         make spm version=VERSION lcp=...
         ```
-    4. Try to run the Test App, adjusting the integration if needed. Use the `upgrade-readium` skill for this, to test it at the same time.
+    4. Try to run the Test App, adjusting the integration if needed. Use the `upgrade-readium` skill for this, to test it at the same time. Give it `develop` as the target version, because it can't download the temporary tag.
     5. Delete the Git tag created previously.
 3. Review the list of supported features in `README.md`.
 4. Update the [migration guide](docs/Migration%20Guide.md) in case of breaking changes. Then run the `update-upgrade-skill` skill to update the notes of the `upgrade-readium` skill.

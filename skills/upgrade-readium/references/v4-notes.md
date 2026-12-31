@@ -8,12 +8,11 @@ These notes complete the migration guide. They have two parts: [Not in the guide
 
 ### General
 
-Skip this note if the current version is already 4.x.
-
 - **Ask:** if the iOS deployment target is lower than the minimum, raise it? It is required. Tell which iOS versions are dropped.
-- **Ask:** if the app uses Carthage, move to Swift Package Manager or CocoaPods? It is required, as Readium 4 doesn't support Carthage. Recommend Swift Package Manager.
-- Remove `ReadiumAdapterGCDWebServer` and `ReadiumInternal` from the dependencies and the imports.
-- **Silent:** search and text-to-speech now support PDF. An app showing their buttons from `isSearchable` or `canSpeak(publication:)` will show them for the PDFs too. Offer the search as a new feature. Recommend hiding text-to-speech for the PDFs, because the changelog of 3.9.0 says that it isn't ready: the text is not split well into sentences. Hide the buttons that the user doesn't want.
+- **3.9.0, Ask:** if the app uses Carthage, move to Swift Package Manager or CocoaPods? It is required, as Readium doesn't support Carthage anymore. Recommend Swift Package Manager.
+- **3.9.0, Silent:** search for `DirectionalNavigationAdapter`. If the adapter is not stored in a property, the edge taps and arrow keys no longer turn the pages. Store it in the object that owns the navigator.
+- **4.0.0-alpha.1:** remove `ReadiumAdapterGCDWebServer` and `ReadiumInternal` from the dependencies and the imports.
+- If the target is 4.0.0-alpha.1 to 4.0.0-alpha.3, search for `ReadiumAdapterLCPSQLite` in the app and its git history. If any version of the app used it, don't upgrade to this target, because it has no migrator for the LCP data. Ask the user to choose a later version, or to wait for the next release if there is none.
 
 ### Removed deprecated APIs
 
@@ -38,10 +37,11 @@ Readium 4 removes the APIs deprecated during the 3.x releases. An app on an olde
 
 - **3.5.0, Silent:** `EPUBNavigatorViewController.Configuration.contentInset` includes the safe area since this version. Before, it was added to the values of the app. Add it to them when moving them to a `ContentInsetPolicy`, otherwise the margins get smaller.
 - **3.7.0, Silent:** the CBZ and audiobook archives no longer get a title from the name of their folder. When importing one, check that the app uses the file name if `publication.metadata.title` is `nil`.
-- **3.8.0, Silent:** when a fixed-layout EPUB is displayed with two pages side by side, its first page is now alone, unless the publication gives its position. From 4.0.0-alpha.2, the other pages displayed alone are centered too. List this in the visible changes.
+- **3.8.0, Silent:** when a fixed-layout EPUB is displayed with two pages side by side, its first page is now alone, unless the publication gives its position. List this in the visible changes.
 - **3.9.0, Silent:** the `totalProgression` reported by the EPUB navigator is no longer rounded to the closest position. Search for the code comparing it with a saved value, for example to tell if the current page is bookmarked.
 - **3.9.0, Silent:** search and text-to-speech now support PDF. An app showing their buttons from `isSearchable` or `canSpeak(publication:)` will show them for the PDFs too. Offer the search as a new feature. Recommend hiding text-to-speech for the PDFs, because the changelog says that it isn't ready: the text is not split well into sentences. Hide the buttons that the user doesn't want.
 - **4.0.0-alpha.1, Silent:** reading a resource in a cancelled task now fails with `ReadError.cancelled`. Don't show it to the user as an error.
+- **4.0.0-alpha.2, Silent:** when a fixed-layout EPUB is displayed with two pages side by side, a page displayed alone is now centered, unless the publication gives its position. List this in the visible changes.
 
 ## By section of the guide
 
@@ -105,7 +105,6 @@ Readium 4 removes the APIs deprecated during the 3.x releases. An app on an olde
 
 - **Search:** `ReadiumAdapterLCPSQLite`, `LCPSQLiteLicenseRepository` and `LCPSQLitePassphraseRepository`. Search the git history too: the app may have moved to the Keychain without migrating the data.
 - Always add the migrator if any version of the app used the SQLite repositories, even an old one or a beta. Don't ask whether to add it, and don't assume that nobody has the old database anymore: without the migrator, these users must type their passphrases again and lose the remaining rights of their licenses. It doesn't overwrite newer data. Tell the user that you add it, and why.
-- The migrator is not available in 4.0.0-alpha.1 to 4.0.0-alpha.3. If the app has data to migrate, don't upgrade to these versions. Ask the user to choose a later one, or to wait for the next release if there is none.
 - If the app already migrates the data with `migrate(to:)` from 3.8, replace this code with the migrator.
 - If the app already uses the Keychain or its own repositories, keep them and skip the next two questions.
 - **Ask:** move the data to the Keychain, or to repositories of the app? Recommend the Keychain.

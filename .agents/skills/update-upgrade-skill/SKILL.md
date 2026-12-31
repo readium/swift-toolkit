@@ -40,7 +40,7 @@ For each new or changed section, check the toolkit source, as the guide may be i
     - the user must take a decision, for example about their data or a feature of their app,
     - the affected code is hard to find from the guide alone,
     - agents are likely to get it wrong, for example after a failed test of the skill.
-- **Fix the guide:** a developer upgrading by hand would miss something. Don't hide it in a note. If the guide of a released version is wrong, also add a note starting with "**Corrects the guide:**", because agents read the guide of their target version, and follow it when a note without this label contradicts it.
+- **Fix the guide:** a developer upgrading by hand would miss something. Don't hide it in a note. If the guide of a released version is wrong, also add a note starting with "**Corrects the guide:**", because agents read the guide of their target version, and follow it when a note without this label contradicts it. If the guide of a released version misses a change that can break an app, also add it under "Not in the guide", because agents ignore the notes whose section is not in the guide of their target.
 
 Then do the same for the entries of the changelog that are not in the guide. Skip the "Added" ones. Most of the others need nothing. Look for:
 
@@ -56,6 +56,7 @@ If the developer must change their code, add it to the guide. Otherwise, add it 
 - Each title is used only once in the guide, so that a note matches a single section. If a new section has the title of an older one, make the new title more specific in the guide.
 - Keep the notes of the old sections: they are still used to upgrade from old versions.
 - The APIs mentioned in the notes exist in `Sources/`. The removed ones exist in the tag of the last version which had them.
+- Under "Not in the guide", each note tells which versions it concerns, because the skill also upgrades from 3.x to 3.x.
 - A note is still true for the versions already released. If it isn't, say in the note which versions it concerns.
 - When a bug described in a note is fixed, don't remove the note, because apps can still upgrade to the versions with the bug. Start it with "**Before VERSION:**" instead, with the first version that has the fix.
 
