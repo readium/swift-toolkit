@@ -6,11 +6,16 @@ All migration steps necessary in reading apps to upgrade to major versions of th
 
 The `upgrade-readium` skill helps a coding agent upgrade Readium to a newer version in your app, by following this guide. It updates the dependency, adapts your code and migrates the data of your users. It asks for your decisions before making any change, and never commits.
 
-With [Claude Code](https://claude.com/product/claude-code), install the plugin then run the skill from your app's repository, with the version you want to upgrade to:
+With [Claude Code](https://claude.com/product/claude-code), install the plugin from a terminal:
+
+```sh
+claude plugin marketplace add readium/swift-toolkit
+claude plugin install readium-swift@readium-swift
+```
+
+Then start Claude Code in your app's repository, and run the skill with the version you want to upgrade to:
 
 ```
-/plugin marketplace add readium/swift-toolkit
-/plugin install readium-swift@readium-swift
 /readium-swift:upgrade-readium 4.0
 ```
 
@@ -465,6 +470,20 @@ extension CustomLicenseRepository: LCPLicenseRightsImporter {
 #### Removing the migrator
 
 Remove the `ReadiumAdapterLCPSQLite` dependency when you no longer support upgrading from a version of your app using the SQLite repositories.
+
+### Supported LCP profiles in `LCPClient`
+
+`LCPClient.getSupportedLCPProfileURIs()`, introduced in 3.11.0, no longer has a default implementation. If your `LCPClient` facade doesn't implement it yet, forward the call to `R2LCPClient`:
+
+```diff
+ class LCPClient: ReadiumLCP.LCPClient {
+     // ...
++
++    func getSupportedLCPProfileURIs() -> [String] {
++        R2LCPClient.getSupportedLCPProfileURIs() ?? []
++    }
+ }
+```
 
 ## 4.0.0-alpha.3
 

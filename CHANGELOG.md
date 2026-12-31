@@ -58,6 +58,10 @@ All notable changes to this project will be documented in this file. Take a look
 * The preferences editors (e.g. `EPUBPreferencesEditor`) are removed. Edit the preferences in your own settings model, and check which settings apply with `navigator.settings(for:)` and `isApplicable(_:)`, [see the migration guide](docs/Migration%20Guide.md#the-preferences-editors-are-removed).
 * `VisualNavigatorDelegate.navigatorContentInset(_:)`, `EPUBNavigatorDelegate.navigator(_:contentInsetFor:)` and `EPUBNavigatorViewController.Configuration.contentInset` are removed. Use a `ContentInsetPolicy` in the navigator configuration instead, [see the migration guide](docs/Migration%20Guide.md#content-insets).
 
+#### LCP
+
+* The default implementation of `LCPClient.getSupportedLCPProfileURIs()` is removed. Implement it in your `LCPClient` facade, [see the migration guide](docs/Migration%20Guide.md#supported-lcp-profiles-in-lcpclient).
+
 ### Fixed
 
 #### Shared

@@ -66,7 +66,7 @@ Under "By section of the guide", each title is the title of a section of the gui
 
 ### Search the app
 
-1. Check that the app builds before the upgrade, to not mistake an existing error for a consequence of the upgrade. If it doesn't, tell the user. Build outside the project, and keep the built app: it is needed to test the data migrations. First, look for build scripts that send files to a service, such as the debug symbols to a crash reporter, and skip them.
+1. Check that the app builds before the upgrade, to not mistake an existing error for a consequence of the upgrade. If it doesn't, tell the user. Build outside the project, and keep the built app: it is needed to test the data migrations. First, look for build scripts that send files to a service, such as the debug symbols to a crash reporter, and skip them. Give this build to a subagent, in the background if possible, because its logs are long. Ask only for the result, the errors and the path of the built app. Continue the audit in the meantime, but wait for the result before the summary.
 2. Compare the "Minimum Requirements" in the `README.md` of the target version with the iOS deployment target and the installed Xcode.
 3. For each section, search the app for the APIs, strings and saved data it mentions. Include the app extensions, tests, localized strings and local packages.
 4. Find where the app saves data coming from Readium: `UserDefaults`, database, files, Keychain. Follow the data from the Readium type to the storage, as it may be wrapped in a type of the app.
@@ -152,7 +152,7 @@ When the user asks to implement the plan, follow [Changes](#5-changes) one step 
 
 Implement each step of the plan, or each pull request, in its own implementer subagent, one after the other. This keeps your context for the whole upgrade: the decisions, the questions and the report. If you can't start a subagent, make the changes yourself.
 
-- Give it the step to implement, the decisions of the user, the current and target versions, the paths of the documentation you downloaded, and the instructions of this section and of [Silent changes](#6-silent-changes).
+- Give it the step to implement, the decisions of the user, the current and target versions, the paths of the documentation you downloaded, and the instructions of this section and of [Read the notes](#read-the-notes).
 - Tell it to never commit, and to stop and report to you when something needs a decision. Ask the user yourself, then send it the answer.
 - Before it finishes, it must make sure that the app builds, that its tests pass, and that only the expected files changed.
 - Ask for a short summary: what was changed and in which files, with the links for the report, and anything that failed, is unexpected or could not be verified.
@@ -160,7 +160,7 @@ Implement each step of the plan, or each pull request, in its own implementer su
 To upgrade Readium:
 
 1. Update the dependency where it is declared (e.g. `project.yml` rather than the generated Xcode project). Keep the type of requirement, such as "exact" or "up to next major". Then resolve the packages or install the pods.
-2. Apply the sections of the guide, then build. Repeat until the app builds.
+2. Apply the sections of the guide and their notes, including the silent changes, then build. Repeat until the app builds.
 3. Fix the new warnings caused by the upgrade. A cast that always fails is a bug, not a cosmetic issue.
 
 When the documentation is not enough, read the source of the target version in the package checkout. Don't guess an API.
@@ -177,9 +177,15 @@ If you find something unexpected that affects the user data or the behavior of t
 
 ## 6. Silent changes
 
-Some changes compile but break the app at runtime, for example a delegate method that Readium no longer calls. The guide and the notes point them out. Go through the sections you applied again, and check each silent change in the code, even though the app builds.
+Some changes compile but break the app at runtime, for example a delegate method that Readium no longer calls. The guide and the notes point them out.
 
-Then run the tests of the app, if any.
+When the changes are done, give this check to a new subagent, which didn't implement them, because it's easy to miss your own mistakes. With several pull requests, do it at the end of each one that uses the new version of Readium. If you can't start a subagent, do the check yourself.
+
+- Give it the current and target versions, the decisions of the user, the paths of the documentation, the instructions of [Read the notes](#read-the-notes), and how to get the full diff of the upgrade.
+- Ask it to go through each section of the guide and each note that applies, and to check every silent change in the code of the app. It must not only read the diff, because a silent change is often in code that nobody touched.
+- It must not change anything. Ask for a list of problems, with the file, the line and the section of the guide or the note.
+
+Check each problem yourself, then give the real ones to an implementer subagent, which builds the app and runs its tests again.
 
 ## 7. Automated test
 
