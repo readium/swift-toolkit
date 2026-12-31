@@ -121,6 +121,44 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
         }
     }
 
+    // MARK: - Cancellation
+
+    /// Stops serving the requests of `asset`, which the player no longer
+    /// needs, and fails them.
+    ///
+    /// AVFoundation doesn't cancel the requests of an asset whose item is
+    /// removed from the player. Their streams would go on until they end,
+    /// competing with the requests of the other assets.
+    package func cancelRequests(of asset: AVURLAsset) {
+        let assetLoader = ObjectIdentifier(asset.resourceLoader)
+        queue.async { [self] in
+            cancelRequests(fromAssetLoader: assetLoader)
+        }
+    }
+
+    /// Stops serving the requests received from the given resource loader of
+    /// an asset, and fails them once their streams have stopped.
+    func cancelRequests(fromAssetLoader assetLoader: ObjectIdentifier) {
+        dispatchPrecondition(condition: .onQueue(queue))
+
+        for (id, served) in servedRequests where served.assetLoader == assetLoader {
+            served.task.cancel()
+            servedRequests[id]?.openDataHREF = nil
+
+            // As in `invalidate()`, the request is failed only once the task
+            // is done responding to it.
+            Task { [self] in
+                await served.task.value
+                queue.async {
+                    let request = served.loadingRequest
+                    if !request.isFinished, !request.isCancelled {
+                        request.finishLoading(with: ReadError.cancelled)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - Resource Management
 
     private var resources: [AnyURL: Entry] = [:]
@@ -155,6 +193,9 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
         let loadingRequest: any AssetLoadingRequest
         let task: Task<Void, Never>
 
+        /// Resource loader of the asset which sent the request, if known.
+        let assetLoader: ObjectIdentifier?
+
         /// HREF of the asset, for a data request which is still open: neither
         /// finished nor abandoned by the player.
         var openDataHREF: AnyURL?
@@ -169,10 +210,13 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
     /// Serves `request` with `operation`, in a task tracked in
     /// `servedRequests` until it ends.
     ///
-    /// - Parameter dataHREF: HREF of the asset for a data request, `nil` for
-    ///   a content information request.
+    /// - Parameters:
+    ///   - assetLoader: Resource loader of the asset which sent the request.
+    ///   - dataHREF: HREF of the asset for a data request, `nil` for a
+    ///     content information request.
     private func serve(
         _ request: any AssetLoadingRequest,
+        assetLoader: ObjectIdentifier?,
         dataHREF: AnyURL? = nil,
         operation: @escaping @Sendable () async -> Void
     ) {
@@ -185,7 +229,7 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
                 servedRequests.removeValue(forKey: id)
             }
         }
-        servedRequests[id] = ServedRequest(loadingRequest: request, task: task, openDataHREF: dataHREF)
+        servedRequests[id] = ServedRequest(loadingRequest: request, task: task, assetLoader: assetLoader, openDataHREF: dataHREF)
     }
 
     /// Closes the given data request, cancelling its task if necessary.
@@ -210,7 +254,10 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
 
     /// Starts serving `request`, or returns false when the loader does not
     /// serve its asset.
-    func load(_ request: any AssetLoadingRequest) -> Bool {
+    ///
+    /// - Parameter assetLoader: Resource loader of the asset which sent the
+    ///   request, to cancel its requests with `cancelRequests(of:)`.
+    func load(_ request: any AssetLoadingRequest, from assetLoader: ObjectIdentifier? = nil) -> Bool {
         dispatchPrecondition(condition: .onQueue(queue))
 
         guard
@@ -223,12 +270,12 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
 
         switch request.kind {
         case .contentInformation:
-            fillInfo(of: request, using: entry)
+            fillInfo(of: request, using: entry, assetLoader: assetLoader)
         case let .data(offset, length, toEnd):
             let range: Range<UInt64>? = (offset == 0 && toEnd)
                 ? nil
                 : UInt64(offset) ..< (UInt64(offset) + UInt64(length))
-            fillData(of: request, range: range, using: entry, requestHREF: href)
+            fillData(of: request, range: range, using: entry, requestHREF: href, assetLoader: assetLoader)
         case nil:
             break
         }
@@ -241,12 +288,12 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
         finishRequest(request)
     }
 
-    private func fillInfo(of request: any AssetLoadingRequest, using entry: Entry) {
-        serve(request) { [self] in
+    private func fillInfo(of request: any AssetLoadingRequest, using entry: Entry, assetLoader: ObjectIdentifier?) {
+        serve(request, assetLoader: assetLoader) { [self] in
             let result = await entry.resource.length()
 
-            // Only `invalidate()` cancels the task, and it fails the request
-            // itself once the task ended.
+            // Only `invalidate()` and `cancelRequests(of:)` cancel the task,
+            // and they fail the request themselves once the task ended.
             guard !Task.isCancelled else {
                 return
             }
@@ -270,9 +317,10 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
         of request: any AssetLoadingRequest,
         range: Range<UInt64>?,
         using entry: Entry,
-        requestHREF: AnyURL
+        requestHREF: AnyURL,
+        assetLoader: ObjectIdentifier?
     ) {
-        serve(request, dataHREF: requestHREF) { [self] in
+        serve(request, assetLoader: assetLoader, dataHREF: requestHREF) { [self] in
             let result = await entry.resource.stream(
                 range: range,
                 consume: { request.respond(with: $0) }
@@ -310,7 +358,7 @@ package final class ResourceAssetLoader: NSObject, AVAssetResourceLoaderDelegate
     // MARK: - AVAssetResourceLoaderDelegate
 
     package func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-        load(AVFoundationLoadingRequest(loadingRequest))
+        load(AVFoundationLoadingRequest(loadingRequest), from: ObjectIdentifier(resourceLoader))
     }
 
     package func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
