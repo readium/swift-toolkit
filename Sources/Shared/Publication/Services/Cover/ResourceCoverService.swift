@@ -50,16 +50,19 @@ public final class ResourceCoverService: CoverService {
     }
 
     /// Returns all candidate cover links in priority order:
-    /// 1. Bitmap/SVG links with explicit `.cover` relation.
-    /// 2. Bitmap/SVG alternates of the links with a `.cover` relation.
-    /// 3. If there are none, first reading-order link if it is a bitmap or SVG,
-    ///    then its bitmap/SVG alternates.
+    /// 1. Image links with explicit `.cover` relation.
+    /// 2. Image alternates of the links with a `.cover` relation.
+    /// 3. If there are none, first reading-order link if it is an image, then
+    ///    its image alternates.
+    ///
+    /// The links can have an image type that we can't render, as `coverData()`
+    /// returns the raw bytes.
     private func coverLinks() -> [Link] {
         let manifest = context.manifest
 
         let links = manifest.linksWithRel(.cover)
         let covers = (links + links.flatMap(\.alternates))
-            .filter(\.mediaType.isSupportedImage)
+            .filter(\.mediaType.isImage)
         if !covers.isEmpty {
             return covers
         }
@@ -68,7 +71,7 @@ public final class ResourceCoverService: CoverService {
             return []
         }
         return ([firstLink] + firstLink.alternates)
-            .filter(\.mediaType.isSupportedImage)
+            .filter(\.mediaType.isImage)
     }
 
     /// Reads the raw bytes from a cover link, returning `nil` if the resource
@@ -119,8 +122,8 @@ public final class ResourceCoverService: CoverService {
 }
 
 private extension MediaType? {
-    var isSupportedImage: Bool {
-        self?.isSupportedImage ?? false
+    var isImage: Bool {
+        self?.type == "image"
     }
 }
 

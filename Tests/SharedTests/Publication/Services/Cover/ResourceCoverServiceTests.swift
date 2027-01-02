@@ -200,6 +200,17 @@ enum ResourceCoverServiceTests {
             #expect(result?.data == fixtures.data(at: "cover.jpg"))
         }
 
+        @Test func returnsDataForTypeWhichCannotBeRendered() async throws {
+            let heic = try #require(MediaType("image/heic"))
+            let pub = makePublication(
+                readingOrder: [],
+                resources: [Link(href: "cover.jpg", mediaType: heic, rel: .cover)]
+            )
+            let result = try await pub.coverData(accepting: [heic])
+            #expect(result?.mediaType == heic)
+            #expect(result?.data == fixtures.data(at: "cover.jpg"))
+        }
+
         @Test func returnsMatchingTypeEvenWhenListedLast() async throws {
             let pub = makePublication(
                 readingOrder: [],
